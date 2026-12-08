@@ -1,3 +1,16 @@
+## v0.21.28（2026-12-08）
+
+**需求**：用户问「其他浏览器做适配了吗」——此前保活整条链路写死 ego（`ensureEgoApp` + `egoOpenAccount` + `egoPing` + `egoCheckAccount` + `autoLogin({ backend: 'egolite' })`），选 Chrome 后端的店铺一开保活就会被拉去开 ego 窗口。
+
+**改动**：
+1. `lib/keepalive.mjs` 按 `backendFor(cfg)` 分支：ego 走原路径；Chrome 走 `openAccount(account, 'check')`（在跑就复用标签页、没跑才起窗口），`autoStartEgo` 只对 ego 生效。
+2. 新增导出 `chromePing(account, targetUrl)`：连该店铺自己的调试端口 → 挑**已经停在这个站点**的标签页（没有就退回第一个）→ `Runtime.evaluate`（`awaitPromise`/`returnByValue`）里跑 `fetch(url, {method:'GET', credentials:'include'})` → 判登录墙（`status===0 || >=400 || /\/login|passport|signin/`）；没端口/没地址/没标签页分别回 `no_port`/`no_url`/`no_page`。
+3. 判会话统一走 `checkAccount()`（内部已按后端分流），重登把真实 `backend` 传给 `autoLogin`，不再写死 `egolite`。
+4. 成功后存快照：ego 用 `opened.cookies`（多数为空），Chrome 用 `getAllCookies(port)` 读整罐。
+5. 结果里加 `backend` / `port` 字段，界面上能看出这趟走的是哪个后端。
+
+**验证**：`test/features-v02128.mjs` 16 项全过（后端分支、chromePing 的 fetch/选页/登录墙/错误码、快照分支、纯逻辑两例：没端口回 `no_port`、地址不是 http(s) 回 `no_url`）；`npm test` 全绿；`node tools/check-syntax.mjs` 全过。
+
 ## v0.21.27（2026-12-08）
 
 **需求**：用户指出「这是ego的限制吧，读不到」——实测确认 ego 禁止读 cookie（`Reading cookies is not allowed`，连插件自己新建的窗口也拒），于是保活不能再依赖 cookie 快照/纯 HTTP 探活。

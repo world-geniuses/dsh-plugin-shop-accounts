@@ -117,6 +117,7 @@ const SUITES = [
   ['features-v02125.mjs', 8, '换配置认窗口按 profile 过滤：同名但属于别的配置的窗口不复用、打开后关掉旧配置那扇、备用名不再叠编号'],
   ['features-v02126.mjs', 13, '登录保活：90 分钟一趟（夹 30~1440）、ego 没开自己拉起、掉了自动代填、心跳 5 分钟扫一次串行跑'],
   ['features-v02127.mjs', 12, '保活改成「在工作页发一次带 cookie 的 GET」（ego 不让读 cookie，但 page.fetch 自带凭据）：只接管已开窗口、发完立刻还回去、落到 /login 才算掉线'],
+  ['features-v02128.mjs', 16, '保活适配 Chrome 后端（CDP fetch 判活 / 分开重登 / 读整罐快照）'],
 ];
 const TOTAL = SUITES.reduce((n, s) => n + s[1], 0);
 

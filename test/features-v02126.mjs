@@ -91,14 +91,14 @@ test('B1 保活成功后写 lastKeepaliveAt，失败标 needsUser 并给原因',
 test('B2 保活流程：ego 没开先起 → 开/复用窗口 → 发一次带 cookie 的 GET → 复核 → 掉线自动重登', () => {
   const fn = grabFn(kaSrc, 'export async function runKeepalive(accountId, opts = {})');
   assert.match(fn, /await ensureEgoApp\(cfg\)/);
-  assert.match(fn, /if \(ka\.autoStartEgo\)/);
+  assert.match(fn, /if \(backend === 'egolite' && ka\.autoStartEgo\)/);
   assert.match(fn, /ego_start_failed/);
-  assert.match(fn, /await egoOpenAccount\(account, 'check'\)/);
-  assert.match(fn, /await egoPing\(/, '保活要发一次带 cookie 的 GET');
-  assert.match(fn, /await egoCheckAccount\(/);
-  assert.match(fn, /await autoLogin\(fresh, \{ password: pw, backend: 'egolite', cfg \}\)/);
+  assert.match(fn, /await egoOpenAccount\(account, 'check'\)/, '打开窗口（回归到 v0.21.28 起按后端三分支，仍要保留 ego 这一支）');
+  assert.match(fn, /await egoPing\(|pingOnce\(\)/, '保活要发一次带 cookie 的 GET');
+  assert.match(fn, /await checkAccount\(/, '判会话走 checkAccount');
+  assert.match(fn, /await autoLogin\(fresh, \{ password: pw, backend, cfg \}\)/, '重登要把真实后端传下去');
   assert.match(fn, /action: loggedIn \? \(relogin \? 'relogin' : 'kept'\) : 'failed'/);
-  assert.ok(!/Network\.getAllCookies/.test(fn), '保活不该去读 cookie（ego 不让读）');
+  assert.ok(!/Network\.getAllCookies/.test(fn), '保活不该在 ego 路径上读 cookie');
   assert.ok(!/click\(|\.submit\(|collectJob|prepareJob/.test(fn), '保活里不该有业务动作');
 });
 

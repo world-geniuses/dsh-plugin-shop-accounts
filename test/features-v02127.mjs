@@ -78,17 +78,18 @@ test('A6 导出了 egoPing（op 名、参数齐全）', () => {
 
 test('B1 保活在开窗之后、复核之前发这次 GET', () => {
   const iOpen = runFn.indexOf("egoOpenAccount(account, 'check')");
-  const iPing = runFn.indexOf('egoPing(');
-  const iCheck = runFn.indexOf('egoCheckAccount(');
+  const iPing = runFn.indexOf('pingOnce');
+  const iCheck = runFn.indexOf('await checkAccount(');
   assert.ok(iOpen > 0 && iPing > iOpen, 'GET 要在开窗之后');
   assert.ok(iCheck > iPing, 'GET 要在复核之前（命中就不用再接管一次）');
+  assert.match(runFn, /backend === 'egolite'\s*\n\s*\? egoPing\(/, 'ego 后端这一支仍要发 page.fetch');
 });
 
 test('B2 ping 说还活着就直接记 loggedIn（evidence=fetch），不再多接管一次', () => {
   assert.match(runFn, /const pingAlive = Boolean\(/);
   assert.match(runFn, /evidence: 'fetch'/);
   assert.ok(/pingAlive\s*\n\s*\?\s*\{/.test(runFn), '活着就直接用 ping 的结论');
-  assert.ok(/: await egoCheckAccount\(/.test(runFn), '没活着才去复核');
+  assert.ok(/: await checkAccount\(/.test(runFn), '没活着才去复核');
 });
 
 test('B3 结果里带 hit（status/bytes/ms），失败不会冒充成功', () => {
