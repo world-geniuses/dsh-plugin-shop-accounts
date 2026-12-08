@@ -783,18 +783,14 @@ await test('ego 空间用完要交还控制权（否则 ego 一直显示「agent
   // 那会得到空字符串 —— 曾经因为重排过顺序把这条断言变成空断言）。
   const openBlock = egoSrc.slice(egoSrc.indexOf("if (op === 'open')"), egoSrc.indexOf("if (op === 'reset')"));
   assert.match(openBlock, /await handOff\(\)/, 'open 结尾要交还控制权');
-  // probe 不再碰用户那个空间：同 profile 另开一个临时空间读 cookie，读完 finish 掉。
-  // （在用户窗口里读就得 takeOver，会把正在用的人打断 —— v0.8.0 改成临时空间）
-  const probeBlock = egoSrc.slice(egoSrc.indexOf("if (op === 'probe')"), egoSrc.indexOf("if (op === 'open')"));
-  assert.match(probeBlock, /temp = await g\.taskSpace\(tempName/, 'probe 要另开临时空间');
-  // 顺序仍然是"读 cookie → finally 里收掉临时空间"（v0.8.1 前面多了一段「收掉上次残留的同名空间」，
-  // 所以不能再用第一个 finish 的下标来判断）
-  assert.match(probeBlock, /getAllCookies[\s\S]*finally[\s\S]*temp\.finish\(\{ keep: \[\] \}\)/,
-    'probe 要「先读 cookie、再收掉临时空间」');
-  // 允许用 takeOver 收"上次检测自己留下的、ownership=agent 的同名残留空间"，但不许接管用户的窗口
-  const staleGuard = probeBlock.indexOf("String(stale.ownership || '') === 'agent'");
-  assert.ok(staleGuard >= 0 && staleGuard < probeBlock.indexOf('takeOverTaskSpace'),
-    'takeOver 只能用在"收掉自己残留的临时空间"上，不能去接管用户的窗口');
+  // v0.21.15：probe（另开临时空间）整段删除 —— 检测不再新建任何空间。
+  assert.doesNotMatch(egoSrc, /if \(op === 'probe'\)/, 'probe op 应该已经删掉（检测不新建空间）');
+  // 只读检测：接管已开空间 → 读 cookie → 交还，且不导航、不关窗
+  const readBlock = egoSrc.slice(egoSrc.indexOf("if (op === 'readcookies')"), egoSrc.indexOf("if (op === 'open')"));
+  assert.match(readBlock, /takeOverTaskSpace/, '只读要先收回控制权');
+  assert.match(readBlock, /getAllCookies/, '只读要读 cookie');
+  assert.match(readBlock, /handOff\(\)/, '读完要把控制权还回去');
+  assert.doesNotMatch(readBlock, /\.taskSpace\(/, '只读不许新建空间');
 });
 
 await test('ego 探测只看文件在不在（不启动进程）；配了不存在的路径不会被当成可用', () => {
@@ -957,7 +953,7 @@ await test('同一个店铺的动作串行化（定时检测撞上手动操作�
     '记账要在抢到锁之后（否则被跳过的店铺当天就再也不检测了）');
 });
 
-await test('ego 关着也能后台检测：无窗口实例读 cookie（不弹窗 / 不留进程 / 串行化）', () => {
+await test('检测从「活窗口」读 cookie：不新建空间、读完交还控制权（v0.21.15）', () => {
   const tickStart = indexSrc.indexOf('async function tickSchedule');
   const tickNextFn = indexSrc.indexOf('\nasync function ', tickStart + 1);
   const tickNextExportFn = indexSrc.indexOf('\nexport async function ', tickStart + 1);
@@ -967,14 +963,11 @@ await test('ego 关着也能后台检测：无窗口实例读 cookie（不弹窗
   const tickSeg = indexSrc.slice(tickStart, Math.min(tickEnd, tickStart + 7000));
   assert.ok(!/ego lite 没在运行/.test(tickSeg), '定时检测不该再拿「ego 没在跑」当跳过理由');
   const checkSeg = indexSrc.slice(indexSrc.indexOf('async function egoCheckAccount'), indexSrc.indexOf('async function egoCheckAccount') + 4500);
-  assert.match(checkSeg, /egoOfflineCookies/, 'ego 关着时要走无窗口实例后台读 cookie');
-  assert.match(egoSrc, /export async function egoOfflineCookies/, 'ego.mjs 要有后台读 cookie 的实现');
-  assert.match(egoSrc, /--headless=new/, '必须无窗口（不能弹窗、不能恢复上次的窗口）');
-  assert.match(egoSrc, /--profile-directory=/, '要指定店铺自己的 profile（登录态按 profile 隔离）');
-  assert.match(egoSrc, /waitPortGone/, '读完要确认实例真的关掉了');
-  assert.match(egoSrc, /taskkill|killPidTree/, '端口没消失就按 PID 树强杀，别留后台进程（v0.10.0 起经平台层 killPidTree）');
-  assert.match(egoSrc, /offlineChain/, '同一个 User Data 同时只能一个实例（SingletonLock），必须串行化');
-  assert.match(egoSrc, /ego-running|ego_running/, 'ego 正开着时不要撞 SingletonLock（交给临时空间探测）');
+  assert.match(checkSeg, /egoReadCookies/, '检测要先只读已开窗口');
+  assert.match(checkSeg, /egoOpenAccount\(account, 'check'\)/, '读不到就把这家店打开再读（检测必然要打开）');
+  assert.doesNotMatch(checkSeg, /egoProbe|taskSpace/, '检测不许新建临时空间（会在 ego 里凭空多出窗口）');
+  assert.match(egoSrc, /takeOverTaskSpace/, '只读要先接管已存在的空间');
+  assert.match(egoSrc, /handOff/, '读完要交还控制权');
 });
 
 await test('ego 模式下店铺重名要挡掉（重名 = 两个店铺共用一个空间 = 登录态串台）', () => {
@@ -1242,7 +1235,8 @@ await test('列表 6 列对齐 / 弹窗不透明 / 预览列表不被压扁 / �
   };
   // ① 行里现在渲染 6 个格子（店铺名/平台/定时检测/登录状态/调试端口/操作），网格也必须是 6 列。
   //    少一列的话第 6 格会换行，整张表错位 —— 上一版就是这个症状。
-  pick(/grid-template-columns:minmax\(120px,1\.6fr\) 54px minmax\(96px,1fr\) minmax\(84px,1fr\) 60px 132px/);
+  // v0.21.10：店铺名列从 1.6fr 收到 1.25fr，并去掉写死的 min-width —— 窄面板要「一面显示完」。
+  pick(/grid-template-columns:minmax\(0,1\.25fr\) 52px minmax\(0,1fr\) minmax\(0,1fr\) 56px 124px/);
   // ② 弹窗底色绝对不能用 --dsw-menu-surface-fill：它是**带 alpha 的菜单底色**
   //    （浅色 #f8f9fa94 / 深色 #43454a73），弹窗会把底下列表透上来，字叠一起看不清。
   const dialog = pick(/\.sa-dialog\{[\s\S]*?\}/);
@@ -1267,7 +1261,10 @@ await test('列表 6 列对齐 / 弹窗不透明 / 预览列表不被压扁 / �
   assert.ok(/setDragImage/.test(clientSrc), '要设空拖影（setDragImage），否则浏览器会画半透明浮层');
   // ⑥ 窄面板（用户窗口窄时真机截图里右侧「操作」列直接跑出屏幕）：表格要按自身宽度收列，不能硬撑 660px。
   assert.ok(/\.sa-list\{[^}]*container-type:inline-size/.test(src), '表格容器要能按自身宽度做 container query');
-  assert.ok(/@container \(max-width:700px\)/.test(src), '窄的时候要少一列，否则整页横向滚动');
+  // v0.21.10：断点改成两档（≤860 收端口列、≤620 再缩一档），并且行网格不再写死 min-width。
+  assert.ok(/@container \(max-width:860px\)/.test(src), '窄的时候要少一列，否则整页横向滚动');
+  assert.ok(/@container \(max-width:620px\)/.test(src), '更窄还要再收一档，按钮跟着缩');
+  assert.ok(!/\.sa-rowhead,\.sa-row\{[^}]*min-width:660px/.test(src), '行网格不能再写死 660px');
   assert.ok(/\.sa-c-port\{display:none;?\}/.test(src), '窄的时候把「调试端口」列收起来');
   assert.ok(/className: 'sa-c-port'/.test(clientSrc), '端口列的格子要有 sa-c-port 类，隐藏才能命中');
   assert.ok(/sa-port-inline/.test(clientSrc), '收起来的端口要并到店铺名下面那行显示，别丢信息');
@@ -1276,7 +1273,9 @@ await test('列表 6 列对齐 / 弹窗不透明 / 预览列表不被压扁 / �
   assert.ok(!/--dsw-alias-label-caption/.test(src), '说明性小字要用 label-secondary，不能用 caption（浅色主题下几乎看不见）');
   assert.ok(/--dsw-alias-label-secondary/.test(src), '小字颜色要走 label-secondary');
   // ⑧ 行里「详细配置」要和上面的排期胶囊对齐居中（需求：不居中太奇怪）。
+  // v0.21.12：这一列整列居中——表头四个字和下面的胶囊必须落在同一条竖线上
   assert.ok(/\.sa-schedcell\{[^}]*align-items:center/.test(src), '定时检测列的胶囊和链接要居中');
+  assert.ok(/\.sa-c-sched\{text-align:center;\}/.test(src), '定时检测的列表头也要居中');
   // ⑨ 顶部排期横幅按参考软件的样子：左边两行（粗标题 + 淡说明）、右边一个描边胶囊按钮、整体一行不折行。
   assert.ok(/\.sa-schedbar\{[^}]*justify-content:space-between/.test(src), '横幅要左右两端对齐（文字在左、按钮在右）');
   assert.equal(/\.sa-schedbar\{[^}]*flex-wrap:wrap/.test(src), false, '横幅不该折行，按钮要跟文字同一行（参考图就是一行）');

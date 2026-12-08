@@ -43,9 +43,10 @@ check('A4 买家账号被排除', () => {
 });
 
 check('A5 登录结果按返回码分类', () => {
-  assert.ok(cli.includes("code === 'AUTOLOGIN_UNSUPPORTED_PLATFORM'"), '缺 unsupported 分类');
-  assert.ok(cli.includes("code === 'AUTOLOGIN_LOGIN_MODE_MANUAL'"), '缺扫码模式分类');
-  assert.ok(cli.includes("code === 'AUTOLOGIN_NO_PASSWORD'"), '缺无密码分类');
+  // v0.21.11 起这些「不该算失败」的返回码收在一行正则里判，不再逐个 `code === '…'` 比较。
+  assert.ok(/NO_PASSWORD\|NO_LOGIN_NAME\|LOGIN_MODE_MANUAL\|UNSUPPORTED_PLATFORM/.test(cli), '缺 unsupported / 扫码 / 无密码的跳过分类');
+  assert.ok(cli.includes('LOGIN_METHOD_UNSUPPORTED'), '缺登录方式不支持分类');
+  assert.ok(cli.includes('DECLINED'), '缺用户取消分类');
 });
 
 check('B1 版本不低于 0.21.6', () => {

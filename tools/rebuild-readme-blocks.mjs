@@ -1,4 +1,4 @@
-// 重建 README 里由自检清单驱动的两块：自检代码块 + 合计项数。
+﻿// 重建 README 里由自检清单驱动的两块：自检代码块 + 合计项数。
 // v0.19.6 起 README 改为功能向，更新日志移出到 CHANGELOG.md，本脚本不再改「目录结构」块。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -100,6 +100,23 @@ const SUITES = [
   ['features-v0215.mjs', 13, 'ego 配置读不到时不误清绑定（磁盘列表交叉校验、EGO_PROFILES_UNAVAILABLE、失败缓存分档）'],
   ['features-v0219.mjs', 6, '账号管理「一键检测 / 一键登录」（串行批量、静默检测、按返回码分类、买家账号排除）'],
   ['features-v0220.mjs', 6, '登录判据：读不到 cookie 按未登录处理（六个平台一致，界面不再出现中间态）'],
+  ['features-v0221.mjs', 6, 'ego 空间按店铺名认（id 串台不再命中别家窗口）、一键检测/登录的即时反馈、样式节点复用'],
+  ['features-v0222.mjs', 7, '样式不再随加载顺序变（CSS 作用域到 .sa-root、对面插件的同名类压不过来、回写对方声明、测试从源码跑真函数）'],
+  ['features-v02110.mjs', 6, '账号列表「一面显示完」（行网格不再写死宽度、店铺名列收窄、两档窄屏收列、scopeCss 不再吃掉容器查询）'],
+  ['features-v02112.mjs', 3, '定时采集整列居中（表头 .sa-c-sched 与胶囊共用同一条中心线）'],
+  ['features-v02113.mjs', 16, '检测只从活窗口读 cookie：不新建空间、读完 handOff；读不到就打开这家店再读（v0.21.15 删掉两个开关）'],
+  ['features-v02111.mjs', 32, '定时采集列左对齐；一键登录把代填结论写回状态、提交后复核登录态、需要人过验证码时点名'],
+  ['features-v02116.mjs', 11, 'ego 不让读 cookie 时按页面取证判登录（千牛工作台/可见 cookie 判已登录，登录表单和空白页不冒充）'],
+  ['features-v02117.mjs', 9, '窗口名字带编号（「店铺-XX (2)」）也认、spaceId 撞号不乱读、没分配 profile 也先读已开的窗口'],
+  ['features-v02118.mjs', 9, '打开后回读 ego 空间列表，按真实名字/id 写回；名字对不上就清 0，不按错 id 读别人家的窗口'],
+  ['features-v02120.mjs', 10, '编辑已有店铺也能换 ego 用户配置：下拉预选当前值、换配置后旧窗口作废（egoSpaceId 清 0）、默认配置可选但同平台同身份不撞车'],
+  ['features-v02122.mjs', 10],
+  ['features-v02123.mjs', 9, '需要人工过验证时主动叫人：写 needsUser/needsUserAt/needsUserReason，行内挂「需人工验证」，前端只喊一次'],
+  ['features-v02124.mjs', 8, '换配置：关掉旧 profile 的窗口（记下 space/id 后台关），跳过代填时也在新配置里开出窗口，open/autofill 交还前 bringToFront'],
+
+  ['features-v02125.mjs', 8, '换配置认窗口按 profile 过滤：同名但属于别的配置的窗口不复用、打开后关掉旧配置那扇、备用名不再叠编号'],
+  ['features-v02126.mjs', 13, '登录保活：90 分钟一趟（夹 30~1440）、ego 没开自己拉起、掉了自动代填、心跳 5 分钟扫一次串行跑'],
+  ['features-v02127.mjs', 12, '保活改成「在工作页发一次带 cookie 的 GET」（ego 不让读 cookie，但 page.fetch 自带凭据）：只接管已开窗口、发完立刻还回去、落到 /login 才算掉线'],
 ];
 const TOTAL = SUITES.reduce((n, s) => n + s[1], 0);
 

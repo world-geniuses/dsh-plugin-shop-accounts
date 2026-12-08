@@ -54,7 +54,6 @@ const pickBody = slice('async function pickPage(task) {', '\n}\n\n// 导航失�
 const retryBody = slice('async function gotoMaybeNewPage(', '\n}\n');
 const openBody = slice("if (op === 'open') {", "\n  if (op === 'autofill') {");
 const autofillHead = slice("if (op === 'autofill') {", '\n    if (P.preExpr) {');
-const probeBody = slice("if (op === 'probe') {", "\n  const { entry } = await findEntry");
 
 // ── A. 不再把已关闭的 p1 当成可用页面 ────────────────────────────────────────
 
@@ -99,9 +98,9 @@ test('B2 账密代填（autofill）同样接兜底导航', () => {
   assert.ok(autofillHead.includes('let page = await pickPage(task)'), 'autofill 里没用 let page');
 });
 
-test('B3 登录态检测的临时空间也用 pickPage（不再写 pickPage 的形状判断）', () => {
-  assert.ok(probeBody.includes('const page = await pickPage(temp)'), 'probe 没用 pickPage(temp)');
-  assert.ok(!/pickPage \? await pickPage\(temp\) : temp\.page\('p1'\)/.test(probeBody), 'probe 里还留着三元写法');
+test('B3 登录态检测不再另开临时空间（v0.21.15 删掉 probe，pickPage 只服务 open/autofill）', () => {
+  assert.ok(!/if \(op === 'probe'\)/.test(egoSrc), 'probe op 应该已经删掉');
+  assert.ok(openBody.includes('pickPage'), 'open 仍然要用 pickPage');
 });
 
 // ── C. 文档 ───────────────────────────────────────────────────────────────────

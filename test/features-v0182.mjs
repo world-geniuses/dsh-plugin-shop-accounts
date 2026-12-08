@@ -75,7 +75,7 @@ test('B1 acquire 只认 agent / agentDelegatedToUser，且完全不调 claimTask
 });
 
 test('B2 user-owned 空间走「备用名字 + 同 profile 新开」', () => {
-  assert.ok(egoSrc.includes("const alt = spaceName + ' (' + i + ')';"), '缺少备用名字逻辑');
+  assert.ok(egoSrc.includes("const alt = altBase + ' (' + i + ')';"), '缺少备用名字逻辑');
   assert.ok(egoSrc.includes('alternativeName'), '没有把备用名字透出去');
   assert.ok(egoSrc.includes("const t = profileId ? await g.taskSpace(alt, { profileId }) : await g.taskSpace(alt);"), '备用窗口没带 profileId');
 });

@@ -415,17 +415,33 @@ node test/features-v0213.mjs   # 11 项：执行器超时上限（ego 下载自�
 node test/features-v0215.mjs   # 13 项：ego 配置读不到时不误清绑定（磁盘列表交叉校验、EGO_PROFILES_UNAVAILABLE、失败缓存分档）
 node test/features-v0219.mjs   # 6 项：账号管理「一键检测 / 一键登录」（串行批量、静默检测、按返回码分类、买家账号排除）
 node test/features-v0220.mjs   # 6 项：登录判据：读不到 cookie 按未登录处理（六个平台一致，界面不再出现中间态）
+node test/features-v0221.mjs   # 6 项：ego 空间按店铺名认（id 串台不再命中别家窗口）、一键检测/登录的即时反馈、样式节点复用
+node test/features-v0222.mjs   # 7 项：样式不再随加载顺序变（CSS 作用域到 .sa-root、对面插件的同名类压不过来、回写对方声明、测试从源码跑真函数）
+node test/features-v02110.mjs  # 6 项：账号列表「一面显示完」（行网格不再写死宽度、店铺名列收窄、两档窄屏收列、scopeCss 不再吃掉容器查询）
+node test/features-v02112.mjs  # 3 项：定时采集整列居中（表头 .sa-c-sched 与胶囊共用同一条中心线）
+node test/features-v02113.mjs  # 16 项：检测只从活窗口读 cookie：不新建空间、读完 handOff；读不到就打开这家店再读（v0.21.15 删掉两个开关）
+node test/features-v02111.mjs  # 32 项：定时采集列左对齐；一键登录把代填结论写回状态、提交后复核登录态、需要人过验证码时点名
+node test/features-v02116.mjs  # 11 项：ego 不让读 cookie 时按页面取证判登录（千牛工作台/可见 cookie 判已登录，登录表单和空白页不冒充）
+node test/features-v02117.mjs  # 9 项：窗口名字带编号（「店铺-XX (2)」）也认、spaceId 撞号不乱读、没分配 profile 也先读已开的窗口
+node test/features-v02118.mjs  # 9 项：打开后回读 ego 空间列表，按真实名字/id 写回；名字对不上就清 0，不按错 id 读别人家的窗口
+node test/features-v02120.mjs  # 10 项：编辑已有店铺也能换 ego 用户配置：下拉预选当前值、换配置后旧窗口作废（egoSpaceId 清 0）、默认配置可选但同平台同身份不撞车
+node test/features-v02122.mjs  # 10 项：undefined
+node test/features-v02123.mjs  # 9 项：需要人工过验证时主动叫人：写 needsUser/needsUserAt/needsUserReason，行内挂「需人工验证」，前端只喊一次
+node test/features-v02124.mjs  # 8 项：换配置：关掉旧 profile 的窗口（记下 space/id 后台关），跳过代填时也在新配置里开出窗口，open/autofill 交还前 bringToFront
+node test/features-v02125.mjs  # 8 项：换配置认窗口按 profile 过滤：同名但属于别的配置的窗口不复用、打开后关掉旧配置那扇、备用名不再叠编号
+node test/features-v02126.mjs  # 13 项：登录保活：90 分钟一趟（夹 30~1440）、ego 没开自己拉起、掉了自动代填、心跳 5 分钟扫一次串行跑
+node test/features-v02127.mjs  # 12 项：保活改成「在工作页发一次带 cookie 的 GET」（ego 不让读 cookie，但 page.fetch 自带凭据）：只接管已开窗口、发完立刻还回去、落到 /login 才算掉线
 node test/live-probe.mjs pdd   # 真机链路：临时档案启动无头 Chrome，读取 cookie 后关闭 + 「慢跳转」回归
 node test/live-probe.mjs all   # 六个平台依次验证（建议逐个执行，共用档案会串 cookie）
 ```
 
-`npm test` 一次执行上述前 89 套（零依赖、不触碰真实账号、不启动浏览器）。
+`npm test` 一次执行上述前 105 套（零依赖、不触碰真实账号、不启动浏览器）。
 
 `smoke.mjs` 通过 `DSH_SHOP_ACCOUNTS_DIR` 将数据目录指向临时目录，不触碰真实账号、不启动任何浏览器。`live-probe.mjs` 会真实启动无头 Chrome（临时档案、不弹窗口、不触碰店铺档案），验证「启动 → 调试端口 → `Network.getAllCookies`（读取 HttpOnly cookie 的唯一可靠途径）→ 正常关闭」这条链路。
 
 发布与校验脚本在仓库的 `tools/` 目录：`npm run readme` 重建上面的自检清单，`npm run check` 做语法检查，`npm run suites` 一次跑完全部套件，`npm run doctor` 检查 README 锚点 / 口语化表达 / 脱敏。用法见 [tools/README.md](tools/README.md)。
 
-- 自检：**1377 项**（`npm test` 一次执行，不启动浏览器、不触碰真实账号；明细见[自检](#自检)）
+- 自检：**1546 项**（`npm test` 一次执行，不启动浏览器、不触碰真实账号；明细见[自检](#自检)）
 
 ---
 
@@ -472,7 +488,7 @@ tools/              发布与校验脚本（重建自检清单 / 语法检查 / 
 
 ## 更新日志
 
-当前版本 **0.21.7**。逐版变更、修复原因与验证记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **0.21.27**。逐版变更、修复原因与验证记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 

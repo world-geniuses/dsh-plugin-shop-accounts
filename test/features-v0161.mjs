@@ -220,7 +220,11 @@ test('每个按钮都有按压反馈，且反馈里不含任何几何属性', ()
 test('状态类规则里没有任何 font-weight / font-size 变化', () => {
   const stateRules = clientSrc.match(/\.sa-[a-z-]*(\[data-on="1"\]|:active|:hover)[^{]*\{[^}]*\}/g) || [];
   assert.ok(stateRules.length > 0, '找不到状态类规则');
-  const bad = stateRules.filter((r) => /font-weight|font-size|padding|border-width|transform|scale/.test(r));
+  // v0.21.11：`transform:none` 是把对方插件（shop-dashboard）同名按钮的按压位移压回去的复原声明，
+  // 本身不改尺寸，所以先剔掉它再查；缩放类（scale/translate 的真值）照旧不允许。
+  const bad = stateRules
+    .map((r) => r.replace(/transform:\s*none;?/g, ''))
+    .filter((r) => /font-weight|font-size|padding|border-width|transform|scale/.test(r));
   assert.deepEqual(bad, [], '这些状态样式会改变按钮尺寸：\n      ' + bad.join('\n      '));
 });
 

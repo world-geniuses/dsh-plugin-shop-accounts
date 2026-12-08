@@ -1,4 +1,310 @@
-﻿## v0.21.7（2026-12-07）
+## v0.21.27（2026-12-08）
+
+**需求**：用户指出「这是ego的限制吧，读不到」——实测确认 ego 禁止读 cookie（`Reading cookies is not allowed`，连插件自己新建的窗口也拒），于是保活不能再依赖 cookie 快照/纯 HTTP 探活。
+
+**实测（2026-12-08）**：
+1. 复用已交还的窗口 `egoReadCookies` → `{"ok":true,"cookies":0,"cookieError":"Reading cookies is not allowed"}`；
+2. 新建的 agent 窗口同样读不到；关窗后用快照（空）发 GET → 一律 302 回 `/login/`，`Set-Cookie` 只有 `api_uid`（匿名标识，与会话无关）；
+3. 但 ego 提供了 `page.fetch()`：**在页面里发请求自带 cookie**——对拼多多工作页实测 `200 / 207,881 字节 / 152ms`。
+
+**改动**：
+1. `lib/ego.mjs` 新增 op `ping`：按名字（含「(2)」这类编号）/`spaceId` + `sameProfile` 找**已开着**的窗口 → `takeOverTaskSpace` 接管 → `page.fetch(工作页, {method:'GET'})` → 判 `loginWall`（落到 `/login` 或页面出现「扫码登录/密码登录/请登录」）→ 结果带 `status/bytes/ms` → `finally` 里 `handOff` 还回去。**不读 cookie、不导航、不新开窗口**。
+2. 同一文件导出 `egoPing({ space, spaceId, profileId, url })`。
+3. `lib/keepalive.mjs`：`dwellSec` 默认从 20 改为 **0**（一次 GET 就是真访问）；`runKeepalive` 在开窗后、复核前发这次 GET，返回 2xx 且没落到登录页就直接记 `loggedIn: true / evidence: 'fetch'`，省掉一次接管；只有掉了才走 `egoCheckAccount` + 自动代填。结果里新增 `hit: { status, bytes, ms, url }`。
+4. 配置了 `dwellSec > 0` 时，若 GET 判定为登录墙，才补一次「停留 + 再 GET」。
+
+**验证**：
+- `node test/features-v02127.mjs` 12 项全过（含「ping 不能读 cookie / 不能新开窗口 / 一定 handOff / GET 在开窗之后、复核之前」）；
+- `npm test` 全绿（`TOTAL = 1546 | suites = 105`），`node tools/check-syntax.mjs` 168 文件 0 失败；
+- 真机（`shop-accounts-diag\run-keepalive-fetch.mjs`，店铺「吸音隔热教授」）：`{"ok":true,"loggedIn":true,"action":"kept","hit":{"status":200,"bytes":207881,"ms":163},"evidence":"fetch","ms":7117}` —— 整趟 7.1 秒（旧版要停 20 秒，共 26.2 秒）。
+
+## v0.21.26（2026-12-08）
+
+**需求**：用户问「我改怎么做到保活呢，现在的配置容易掉」，随后补充「你起就好了」（允许保活在 ego 没开着时自己启动 ego）。
+
+**为什么之前容易掉**：
+1. 只有「到点检测 / 到点采集」才碰店铺，两次之间可能十几个小时没有任何请求 —— 淘宝/千牛的会话、拼多多的 `PASS_ID`、抖店的 `sessionid` 都按活跃度续期，闲着就到期；
+2. 检测完 `handOff` 就不管，页面不会替站点发后台心跳；
+3. 掉了没有自动补救，只能人工登一次。
+
+**改动**：
+1. 新增 `lib/keepalive.mjs`：`KEEPALIVE_DEFAULTS = { on: true, everyMin: 90, dwellSec: 20, autoRelogin: true, autoStartEgo: true }`；`normalizeKeepalive`（间隔夹 30~1440、停留夹 0~120）、`keepaliveTarget`（`account.url` → 平台 `workUrl` → `homeUrl`）、`keepaliveDue`、`applyKeepaliveResult`（成功写 `lastKeepaliveAt` 并清 `needsUser`；失败标人工）、`runKeepalive`、`keepaliveTick`。
+2. `runKeepalive` 一趟做四件事：ego 没开先 `ensureEgoApp` 拉起（失败记 `ego_start_failed`）→ `egoOpenAccount(account,'check')` 打开/复用窗口 → 停 20 秒让站点心跳续期 → 复核登录态；掉了且有密码就 `autoLogin` 一次并复核 4×1.5 秒；成功时**顺手 `saveSessionCookies` 存一份 cookie 快照**（ego 交还窗口后就再也读不到了，必须在持有窗口时存）。
+3. `lib/index.js` 挂 5 分钟心跳（`keepaliveBusy` 重入保护，随插件卸载 `clearInterval`），串行跑，一次只碰一家店。
+4. `lib/server/routes.mjs` 加 `GET/PUT /keepalive`、`POST /keepalive/run`（单店 / 全部）。
+5. `lib/client.js` 排期弹窗里加「开启保活」勾选、间隔输入（30~1440，失焦保存）、「现在保活一次」按钮与结果行。
+
+**验证**：新增 `test/features-v02126.mjs`（13 项：默认值/夹取/到期判定/工作页选择/写回/流程含 `ensureEgoApp`/心跳串行/路由/挂载/设置页/版本门）；`npm test` 全绿（103 套件 / 1534 项）；`check-syntax` 167 文件 0 失败。
+
+## v0.21.25（2026-12-07）
+
+**需求**：用户问「为什么原profile的窗口没关，新建窗口也没看到」。
+
+**真机查到的原因**（v0.21.24 只关窗口/提前台还不够）：
+1. 「打开」按**名字**找窗口，不看配置 —— 换到 Profile 5 之后，名字还叫「店铺-吸音隔热教授 (2)」的旧窗口躺在 Profile 3 里，被当成本店窗口直接复用：用户看不到新窗口，登录态也还是旧配置的；
+2. 复用旧窗口后 `egoSpaceId` 记的仍是 7（Profile 3 那扇），账号说 Profile 5、窗口在 Profile 3，绑定继续错位；
+3. 备用名用「店铺-X (2) + (2)」拼，会叠出「店铺-X (2) (2)」。
+
+**改动**：
+1. `lib/ego.mjs` 新增 `sameProfile(entry, profileId)`，`findEntry(spaceName, spaceId, profileId)` 按名字/id 找空间时一并校验配置；`open`/`autofill` 传 `P.profileId`，`close`/`handoff` 不过滤（要关的常常正是旧配置那扇）。
+2. 备用窗口名改用「去掉编号」的基名（`altBase`），不再叠编号。
+3. `readcookies` 也只认本配置里的同名窗口。
+4. `lib/ego.mjs` 的 `acquire`：名字被**别的配置**占着时，ego 报的是「taskSpace profileId only applies when creating a new task space；"店铺-X" already exists」（不是 `NAME_IN_USE`），这种也当「名字被占」处理，用基名 + 编号在目标配置里新开，不再直接失败。
+5. 编号可能叠两层（ego 自己会给新空间补编号，实测出现「店铺-X (2) (2)」），所以 `spaceBase` / `readcookies` 的 `strip` / `resolveOpenedSpace` 的 `base` / 关旧窗口的 `base` 全部改成剥掉**所有**尾部 `(n)`，同一家店不会因为编号层数不同被认成两家。
+6. `lib/ego-lifecycle.mjs` 的 `resolveOpenedSpace(name, spaceId, profileId)` 增加配置过滤；`egoOpenAccount` 成功后调 `closeStaleProfileWindows()` 把旧配置里同名的那扇窗关掉（只关 `ownership` 以 `agent` 开头的，归用户的不动）。
+
+**验证**：新增 `test/features-v02125.mjs`（8 项：配置过滤矩阵、findEntry 两处过滤、open/close 分流、备名不叠编号、readcookies 过滤、resolveOpenedSpace 过滤、关旧窗口只动自己的、版本门）；`npm test` 全绿（103 套件 / 1521 项）；`check-syntax` 165 文件 0 失败。真机核对：把「吸音隔热教授」从 Profile 3 迁到 Profile 5 —— 旧窗口（id 7，Profile 3）自动关掉，新窗口（id 13，Profile 5）自动登录成功、页面停在 `mms.pinduoduo.com` 首页、`loggedIn: true`。
+
+## v0.21.24（2026-12-07）
+
+**需求**：用户问「为什么原profile的窗口没关，新建窗口也没看到」。
+
+**三个原因**：
+1. 换配置时代码只把 `egoSpaceId` 清 0（等于「这扇窗不再属于这家店」），窗口本身留着 → 原 profile 的窗口一直开着；
+2. 自动登录被跳过（扫码登录 / 没填登录账号 / 没存密码）时什么都不开 → 换完像什么都没发生；
+3. 就算开了窗口，交还控制权前没有提到前台，压在一堆窗口后面 = 没看到。
+
+**改动**：
+1. `lib/server/routes.mjs` 新增 `closeOldProfileWindow(binding)`：PUT 里换配置前先记下旧的 `egoSpace/egoSpaceId`，保存后后台 `egoClose` 把它关掉（ego 拒绝关的用户窗口只记 `ego-profile-switch-close-failed`，不影响保存）。
+2. 新增 `openNewProfileWindow(accountId, cfg)`：扫码 / 无账号 / 无密码这三种跳过分支，也在新配置里把登录窗口开出来（`egoOpenAccount(..., 'login')`）。
+3. `lib/ego.mjs` 的 `open` 与 `autofill` 两个 op，在 `handOff()` 之前 `Page.bringToFront` —— 新窗口直接怼到最前。
+
+**验证**：新增 `test/features-v02124.mjs`（8 项：记旧窗口/后台关/拒绝关也不炸/三种跳过都开窗/开窗语义与留痕/两处 bringToFront/提示文案/版本门）；`npm test` 全绿（102 套件 / 1513 项）；`check-syntax` 163 文件 0 失败。
+
+## v0.21.23（2026-12-07）
+
+**需求**：用户问「仍需我出手时会提示吗」。
+
+**问题**：v0.21.22 换配置后的自动登录是在后台跑的。撞上验证码（滑块没过 / 短信 / 点选）时，服务端只写了 `pendingLogin` 和一句 `lastCheckError`，界面挂的是含糊的「等待登录」——没有任何主动提示，人不知道自己已经该动手了。
+
+**改动**：
+1. `lib/server/routes.mjs` 的 `recordLoginOutcome`：需要人工那一支额外写 `needsUser: true / needsUserAt / needsUserReason`；登录成功时把三个字段清空（否则红灯一直亮）。
+2. `lib/client.js` 的 `statusOf`：`needsUser && pendingLogin` 时行内显示 **「需人工验证」**，悬停给出原因；没这个标记仍回落到「等待登录」。
+3. `lib/client.js` 的 `load()`：每次拉到新状态，发现「有新的一次 needsUser」就弹一次提示 ——「需要你在窗口里过一下验证：店铺名（原因）—— 窗口已经开着，过完点「完成并保存」」。用 `announcedNeeds` 按 `needsUserAt` 去重，10 秒轮询不会连环催。
+
+**验证**：新增 `test/features-v02123.mjs`（9 项：三字段写入/成功后清空/密码错不冒充/行内文案/兜底/主动提示/只喊一次/挂在 load 里/版本门）；`npm test` 全绿（101 套件 / 1505 项）。
+
+## v0.21.22（2026-12-07）
+
+**需求**：用户问「就是切换profile能自动登录吗，废除原先的，自动登录新的」。
+
+**原因**：v0.21.20 换配置时只是清掉 `egoSpaceId`、标 `pendingLogin`，剩下的要用户自己点「去登录」。ego 的登录态跟着 profile 走，换了配置等于换了一个浏览器档案，旧的窗口和 cookie 都用不上 —— 所以这里要让插件自己拿存的密码在新配置里登一次。
+
+**改动**：
+1. `lib/server/routes.mjs` 新增 `startProfileSwitchAutoLogin(accountId, cfg)`：保存时若 `egoProfile` 真的变了，先把账号标成「换配置后正在自动登录…」，再在后台跑一次「代填 → 提交后复核 → 写回结论」（`autoLogin` + `confirmLoginAfterAutologin` + `recordLoginOutcome`），结果记 `profile-switch-autologin` / `profile-switch-autologin-failed`。
+2. 四道闸，不硬登：不是 ego 后端（`skipped:backend`）、扫码登录（`skipped:login-mode`）、没填登录账号（`skipped:no-login-name`）、没存密码（`skipped:no-password`）—— 一律跳过并说明原因。
+3. PUT 响应带上 `autoLogin: 'started' | 'skipped:…'`；`lib/client.js` 保存后按结论提示：「已换到新配置，正在用保存的密码自动登录…」或「已换配置（这家店没保存密码，得你自己登一次）」。
+4. 旧窗口不主动关，只是不再属于这家店（`egoSpaceId` 清 0 已经做在 v0.21.20）。
+
+**验证**：新增 `test/features-v02122.mjs`（10 项：标记配置变更/只在真变了才登/四道闸/代填+复核+写回/后台不阻塞响应/异常落账号/前端两种提示/未换配置仍是「已保存」/版本门）；`npm test` 全绿。
+
+## v0.21.21（2026-12-07）
+
+**需求**：用户要求把下拉标题里的「（换一份＝换登录态）」去掉。
+
+**改动**：`lib/client.js` 编辑对话框的标题回到 `ego 用户配置`；换配置的后果仍由下拉下面那行提示承担（「换配置后原来那个 ego 窗口作废，保存后点「打开」重新登录一次」）。
+
+**验证**：`test/features-v02120.mjs` 的 A1 增加「标题上不许挂说明」断言；`test/features-v02061.mjs` D6 回到原标签。
+## v0.21.20（2026-12-07）
+
+**需求**：用户问「现在我要是想更改我的店铺的profile。能改吗，比如把吸音隔热教授从用户配置1换到用户配置2」。
+
+**原因**：以前只有「新建店铺」的对话框里有 ego 用户配置下拉；编辑已有店铺时这个下拉被 `!editing &&` 挡掉了。服务端 PUT 虽然认 `egoProfile`，但换完之后没有清 `egoSpaceId` —— 旧窗口属于旧 profile，下次「检测/打开」还会按它去找，等于串台。
+
+**改动**：
+1. `lib/client.js` 编辑对话框也渲染「ego 用户配置（换一份＝换登录态）」下拉，预选当前那份；改动时给出「旧窗口作废，保存后点打开重新登录」的提示；PUT 带上 `egoProfile`（空字符串＝交回自动分配）。
+2. `lib/server/routes.mjs` 换配置时把 `egoSpaceId` 清 0 并记 `ego-profile-switched`，旧窗口不再被当成这家店的窗口。
+3. 规则不变：默认配置（用户配置 1）可以显式指定；同一平台 + 同一身份不能共用一份（`EGO_PROFILE_CONFLICT`），校验时排除自己。
+
+**验证**：新增 `test/features-v02120.mjs`（10 项：下拉渲染/预选/读取列表/PUT 字段/提示文案/清 spaceId/排除自己/默认可选/撞车禁止/版本门）。
+## v0.21.19（2026-12-07）
+
+**需求**：用户问「那我这个怎么说没 profile」——列表里那家店写着「未分配 profile」，看着像报错。
+
+**说明**：那只是徽标文案。店铺没绑 profile 时，`ensureEgoProfile` 会在下次「打开」时自动挑一份写回（v0.21.4 起默认配置也允许用）；检测和「完成并保存」在 v0.21.17 起也不再需要 profile。
+
+**改动**：`lib/client.js` 的徽标从 `未分配 profile` 改成 `未分配（打开时自动分配）`，免得被读成故障。
+
+**验证**：`test/features-v02118.mjs` 加 B4（文案断言 + 旧文案必须消失）。
+## v0.21.18（2026-12-07）
+
+**需求**：用户问「可是是他自己开的啊」—— pdd（吸音隔热教授）那个窗口是插件自己开的，插件却认不出它。
+
+**原因**：2026-11-30 那次「打开」把窗口记成了 `egoSpaceId: 6`（其实是「店铺-抖音自检店」的窗口）、`egoProfile` 留空。
+ego 的 task 对象不保证带 `spaceId`，重名时又会自己编号成「店铺-吸音隔热教授 (2)」，旧代码直接拿 `task.spaceId || entry.id` 写库，记错了也没有任何校验。
+
+**改动**：
+1. `lib/ego-lifecycle.mjs` 新增 `resolveOpenedSpace(name, spaceId)`：打开成功后回读 ego 的空间列表，名字/id 以清单为准；名字一字不差优先，其次按「去掉 (2)~(9) 编号」比，多个候选取 id 命中的那个。
+2. 清单里没有这家店（或读清单失败）就把 id 清 0 —— 宁可下次按名字重认，也不按一个错的 id 去读别人家的窗口。
+3. `egoOpenAccount` 写回 `egoSpace: real.name` / `egoSpaceId: real.id`，runtime 里的窗口名同样用回读值。
+
+**验证**：新增 `test/features-v02118.mjs`（9 项：编号复用、id 撞号不给错店、清单缺失清 0、清单读失败不抛错、同名多候选取 id 命中、写回字段接线、版本门）。
+## v0.21.17（2026-12-07）
+
+**需求**：「我都登录了。还说检测不到」——拼多多那家店的窗口里，拼多多后台首页明明显示着店名「吸音隔热教授」，插件却回「这个店铺还没分配 ego profile —— 点「打开」让插件分配一个」。
+
+**原因（两条，都只影响这家店）**：
+1. ego 给同名窗口编号：用户窗口叫 **「店铺-吸音隔热教授 (2)」**，插件按原名 `店铺-吸音隔热教授` 找，找不到就当「没有开着的窗口」。
+2. 这家店 `egoProfile` 是空的（还没分配）。`egoCheckAccount` 只要看到没 profile 就**提前返回**，压根不去读那个已经开着的窗口。
+3. 附带发现：`egoSpaceId` 会撞号 —— 「吸音隔热教授」和「美丽的小小小店」都记着 `6`，只按 id 认窗口会读到别人家的页面（实测读出来是抖店登录页）。
+
+**改动**：
+1. `lib/ego.mjs` 的 `readcookies` 改成**按名字认窗口**：原名命中 → 去掉 ego 的 ` (2)` 编号再比 → 多个候选时挑「页面真停在这家店平台上」的那个；`spaceId` 只在名字对得上时兜底，不再单凭 id 认窗口。
+2. `lib/ego-lifecycle.mjs` 的 `egoCheckAccount`：**先读已开的窗口，再谈 profile**。没 profile 也能判出登录态；只有「既没窗口、也没 profile」时才提示去分配，文案改成「点「打开」让插件分配一个并进后台，登录完再点「完成并保存」」。
+3. 读取时优先用账号上记着的真实窗口名（`account.egoSpace`），带编号也不会认错。
+
+**验证**：新增 `test/features-v02117.mjs`（9 项）钉住编号剥离、候选按平台域名筛、id 不许单独认窗口、只接管不新建、没 profile 的提示必须排在读取之后。真机复核（`diag-finish.mjs`）：吸音隔热教授现在读到 `https://mms.pinduoduo.com/home`，`loggedIn: true, evidence: 'page'`。
+
+## v0.21.16（2026-12-07）
+
+**需求**：「登录上去，我去点那个完成并保存，说未检测到」——用户在 ego 窗口里自己登录成功、页面明明停在千牛工作台，点「完成并保存」却报未检测到。
+
+**原因（实测）**：ego 把窗口交还给用户之后，**禁止读 cookie**：`Network.getAllCookies`、`Storage.getCookies`、`Network.getCookies` 三个 CDP 方法一律回 `Reading cookies is not allowed`（页面不动、`page.cookies()`/`task.cookies()` 这类 API 在 ego 运行时里不存在）。于是 `readcookies` 拿到 0 条 cookie，`judgeLogin` 只能按「cookie 读不到」判未登录 → 「完成并保存」永远存不上。同一家店在「打开」的那一刻能读到 cookie，因为那是本次 agent 新建/接管的 agent 空间。
+
+**改动**：
+1. `lib/ego.mjs` 的 `readcookies`：cookie 读不到时在页面里做**只读取证**（`page.evaluate` 取标题、`document.cookie` 里可见的 cookie 名、有没有密码框、「扫码登录」这类字），随结果回 `pageEvidence`；仍然不导航、不点击。
+2. `lib/platforms.mjs` 新增 `judgePageEvidence()`，`judgeLogin` 在 `cookieReadOk === false` 时先按它判：页面上还挂着登录表单 → 未登录；可见身份 cookie 命中够数 → 已登录；落在平台站内且标题不像登录页 → 已登录（reason 里说明「ego 不让读 cookie，但窗口已经停在 X」）。cookie 读得到时完全不看页面，老判据不变。
+3. `judgeLogin` 补一条兜底：窗口停在 `about:blank` 时给出「点「打开」进后台，登录完再点「完成并保存」」，不再说「网址也不在平台页面上」这种没抓手的话。
+4. `egoCheckAccount` 把 `r.pageEvidence` 交给 `judgeLogin` 并写进检测结果，便于排查。
+
+**验证**：新增 `test/features-v02116.mjs`（11 项）钉住真机采集到的千牛工作台取证判已登录、登录页优先、登录表单与空白页不冒充、可见 cookie 判据、cookie 读得到时页面证据不参与、`readcookies` 只读（段内不许 goto/click）、版本号。真机复核：`diag-finish.mjs` 对「韩品兰坊」现在给出 `loggedIn: true, evidence: 'page'`（`qn.taobao.com/home.htm/QnworkbenchHome/` · 千牛商家工作台）。
+
+## v0.21.15（2026-12-07）
+
+**需求**：「这两个选项还有必要留吗，都一定要打开了，不打开检测不到啊」——既然检测必然要打开那家店，设置页那两个勾选就是自欺欺人，删掉。
+
+**原因**：档案是 v20 应用绑定加密，磁盘/后台都读不出真 cookie（v0.21.14 实测）。所以「后台起无窗口 ego 读档案」这条路在你机器上永远是「读到 0 条」，「检测不许开窗」那条路又等于「检测永远没结论」。留着开关只会让人以为还有别的选择。
+
+**改动**：
+1. 删掉设置页两个勾选（`checkOpensWindow` / `checkSpawnsEgo`），`lib/store.mjs` 里对应的配置项与归一化一并删掉，`silent-check` 路由不再传 `allowWindow`。
+2. `egoCheckAccount` 定死一条路：先只读这家店**已开的窗口**；读不到就把这家店打开再读一次（打开本来就是检测的一部分，窗口留着给人看）。打开失败只记 `lastOpenError`，文案里给下一步。
+3. 删掉 `egoOfflineCookies()`（无窗口起 ego 读档案，v20 下读不出东西）与它带来的 `EGO_CLOSED` 死胡同分支。
+4. 提示文案改成实际行为：检测按钮「先读它已开的窗口，没开就打开再读（窗口会留着）」；一键检测同款；定时检测也不再声称「不打开窗口」。
+
+**验证**：重写 `test/features-v02113.mjs`（16 项）钉住「只读不新建空间 + 读完 handOff」「读不到就打开再读」「没有 allowWindow / checkSpawnsEgo 残留」「设置页无勾选」「bulkRun 记原因」；`test/smoke.mjs` 对应断言同步换掉；`node tools/check-syntax.mjs` 157 文件 0 失败。
+
+## v0.21.14（2026-12-07）
+
+**需求**：「那还是打开吧，不打开检测不到有啥用」——v0.21.13 把检测收得太死（ego 没开着就没结论），用户要的是「检测能给出真结果，需要就打开那家店」。
+
+**背景（实测）**：不启动、不新开窗口的读法只有「ego 里已经开着的那家店」这一种。想直接解档案也不行：ego lite 的 cookie 全是 `v20` 应用绑定加密（Profile 3 共 246 条、Profile 4 共 62 条，无一 v10），主密钥由系统级 DPAPI 保护，外部解不开；ego 开着时 cookie 库还被独占（`EBUSY`）。
+
+**改动**：
+1. 检测允许「打开再读」：只读拿不到时调用 `egoOpenAccount(account, 'check')` 把这家店打开，直接用打开时拿到的 cookie 罐判登录态（结果标 `openedForCheck`）；窗口留着给人看。打开失败只记 `lastOpenError`，不把英文原文抛给用户。
+2. 新增配置 `checkOpensWindow`（默认 `true`；设置页「检测时 · 没开着的店打开再读」）。关掉就回到纯只读（v0.21.13 的行为）。
+3. `silent-check` 路由把 `allowWindow: readConfig().checkOpensWindow !== false` 传给检测。
+4. 失败文案按「允许开窗 / 只读」分开写：允许开窗时是「没读到登录态（打开也没成功：…）」，只读时才是「这个设置下检测不新开窗口」。
+
+**验证**：`test/features-v02113.mjs` 扩到 17 项（H1–H4 钉住默认开窗、打开后取 cookie、路由传参、设置页勾选）；`node tools/check-syntax.mjs` 157 文件 0 失败。
+
+## v0.21.13（2026-12-07）
+
+**需求**：「不是说检测不打开窗口吗，还是拉起我的ego跑」——按用户口径，「检测」一个进程都不该起、一个窗口都不该多。
+
+**原因**（ego 后端下 `silent-check` 整体交给 `lib/identity/login-state.mjs:31` → `egoCheckAccount`，两条路都会惊动人）：
+1. ego 关着时走 `egoOfflineCookies`：用真 User Data 起一个 `--headless` 的 ego 再杀，无窗口但进程列表里能看到 ego；
+2. ego 开着时走 `egoProbe`：`g.taskSpace('检测-xxx')` 新建临时空间 —— ego 里凭空多出一个窗口。
+
+**改动**：
+1. `lib/ego.mjs` 新增只读 op `readcookies` + `egoReadCookies`：按名字/spaceId 找**已存在**的空间 → `takeOverTaskSpace` 接管 → 读 URL 与 `Network.getAllCookies` → `finally` 里 `handOff` 还回控制权；不导航、不点击、不关窗，找不到空间回 `space_absent`（老 ego 不支持接管就直接报错，不退化成 taskSpace）。
+2. `lib/ego-lifecycle.mjs`：检测先只读已开窗口；`egoProbe` 临时空间只在 `opts.allowWindow === true` 时兜底；失败统一带 `noWindow` 与可操作说明（没窗口点「打开」/ 关掉 ego 才能后台读）。
+3. ego 关着时**默认不启动 ego**，直接回 `EGO_CLOSED`；新增配置 `checkSpawnsEgo`（默认 `false`），设置页「检测时 · 允许后台起无窗口的 ego 读档案」勾上才走原来的后台读档案。
+4. 一键检测/行内检测的工具提示写明「不打开窗口，也不启动 ego」；一键检测失败把每家店的原因写进汇总（以前只显示「失败 5」）；这次没测成时，状态格的悬停提示会说明「本次检测没测成：…」，避免旧结论看着像刚测过。
+
+**验证**：新增 `test/features-v02113.mjs`（13 项）钉住只读分支不新建空间、handOff 在读之后、probe 受 allowWindow 门控、`EGO_CLOSED` 文案、配置默认 false、界面勾选与提示、bulkRun 带原因；`node tools/check-syntax.mjs` 157 文件 0 失败。
+
+## v0.21.12（2026-12-07）
+
+**需求**：「就是要居中，定时采集这四个字和下面要对应上，定时采集居中」——v0.21.11 我把这一列改成跟别的列一起左对齐了，用户要的是整列居中、表头字和胶囊对正。
+
+**原因**：v0.21.11 只改了内容（`align-items:flex-start`），表头 `.sa-c-sched` 没有自己的对齐声明，跟着整张表的默认左对齐走；内容与表头错开的问题解决了，但方向反了。
+
+**改动**
+
+1. `.sa-schedcell` 改回 `align-items:center`（`lib/client.js:343`）。
+2. 新增 `.sa-c-sched{text-align:center;}`（`lib/client.js:344` 一带）：表头「定时采集」四个字也居中，跟胶囊、详细配置同一条竖线。
+
+**验证**
+
+1. 无头 Chrome 量中心线（`sched-center.mjs`，560/720/900 三档，两行不同宽度的胶囊）：表头文字中心、胶囊中心、链接中心三者在每一档都相等（560 档同为 276，720 档 357，900 档 421），「表头文字 ↔ 胶囊 中心差 = 0px」。
+2. `test/smoke.mjs` 与 `test/features-v02111.mjs` 的对齐断言同步改成「表头居中 + 内容居中」，不再是 flex-start。
+
+## v0.21.11（2026-12-07）
+
+**需求**：「定时采集有点歪了，一键登录好像点了他自己登录完不会变成已登录，要是有人机验证也不会提示」。
+
+**原因**
+
+1. 「定时采集」这一格是居中对齐的，而表头是左对齐 —— 窄面板里两套宽度差 19px，看着就是那一列歪了（左边店铺名、右边登录状态都是左对齐，只有它居中）。
+2. 一键登录看错了返回值：`/accounts/:id/autologin` 的顶层 `ok` 只代表「请求受理了」，真结论在 `r.result` 里。前端按 `r.ok` 计数，于是每次都报「成功」，可账号记录里一个字都没改 —— 表格状态读的是 `lastCheck`，所以永远停在「登录已失效」。需要人过验证码/滑块时同理：`result.code = AUTOLOGIN_NEEDS_USER` 和 `result.hint` 没有出口，界面上什么都不显示。
+3. 代填刚提交的那一两秒，站点还没把身份 cookie 种下来就判「未登录」，于是「它自己明明登录好了」也被算成需要人工。
+
+**改动**
+
+1. `.sa-schedcell` 改 `align-items:flex-start`：胶囊和「详细配置」都跟表头同一条竖线，整表统一左对齐（`lib/client.js:340`）。
+2. 服务端新增 `recordLoginOutcome(account, result)`（`lib/server/routes.mjs`）：代填成功 → 写 `lastCheck.loggedIn=true` + `lastLoginAt`、清 `pendingLogin`；需要人工验证 → `pendingLogin=true`（表格显示「等待登录」）+ 原因写 `lastCheckError`；密码错 → 写清原因但不冒充「未登录」；回写失败只记 debug，不影响登录结果。`/autologin` 和「去登录（open + autofill）」两条路都接上了。
+3. 服务端新增 `confirmLoginAfterAutologin(...)`：代填没立刻判成登录时，最多再复核 5 次（每次隔 1.5s），复核到登录就按成功返回（带 `confirmedAfterMs`）；密码错/找不到输入框这类确定失败不浪费时间去等。
+4. 前端 `bulkRun` 重写登录分支：按 `r.result.loggedIn / code` 分类成「成功 / 已登录跳过 / 需人工验证 / 失败」，汇总写成 `登录完成：正常 2 · 已登录跳过 1 · 需人工验证 2 · 失败 1`，失败原因最多带 3 条；需要验证码时单独一条 toast 点出店铺名：「点那家店的『去登录』，在打开的窗口里过完验证，再点『检测』」；每家跑完就 `load(true)` 刷新列表，状态跟着变。
+
+**验证**
+
+1. 新增 `test/features-v02111.mjs` 32 项：从源码里抠出 `recordLoginOutcome` / `confirmLoginAfterAutologin` 配桩跑真逻辑（成功写 lastCheck、验证码标 pendingLogin、密码错写原因、回写异常被吞、晚几秒登录上改判成功、一直没登录上不冒充成功、密码错不复核），再断言 `bulkRun` 读 `r.result` 而非 `r.ok`、点名校验、每家刷新，以及 `.sa-schedcell` 左对齐与路由接线。
+2. 无头 Chrome 量「表头文字左边界 vs 该列内容左边界」（`sched-align.mjs`，560px）：修前 `定时采集` 表头在 219、胶囊在 238（差 19px，居中造成），修后两者同为 219。
+
+## v0.21.10（2026-12-07）
+
+**需求**：「要一面显示完，店铺名那栏可以短一点」——账号列表在窄面板下「操作」列被挤到屏幕外，得横向滚才能点到。
+
+**原因**：两件事叠一起。① 行网格写死 `min-width:660px`，面板一窄整表就横向溢出（560px 面板实测要 688px，溢出 130px，「操作」列整个在屏幕外）。② 本该在窄面板救场的 `@container` 收列逻辑从来没生效——`scopeCss` 把 `@container (max-width:700px)` 也当选择器加了 `.sa-root ` 前缀，成了非法规则，浏览器把整块丢掉。
+
+**改动**
+
+1. `scopeCss` 改成按花括号配对逐个规则处理：`@container`/`@media` 原样保留、里面的规则递归加前缀（修的是 ②）。
+2. 行网格去掉 `min-width:660px` 改成 `min-width:0`，所有能压缩的列都用 `minmax(0,…fr)`；店铺名列从 `1.6fr` 收到 `1.25fr`（用户要的那句）——560px 面板从「要 688px」变成 `滚动宽=内容宽`，一行放得下。
+3. 断点从原来一档 700 改成两档：≤860px 收掉「调试端口」列（端口并到店铺名下面那行）、≤620px 再缩字号/按钮一格（`.sa-rowbtns .sa-btn` 11px、`padding:3px 7px`）。
+4. `.sa-status` 加 `min-width:0`，状态文字 `ellipsis`，长文案不会顶破单元格。
+
+**验证**
+
+1. 真 CSS + 真 DOM 无头 Chrome 量几何（`table-fit.mjs`，380–1100px 共 20 档）：修前 480/520/560/600/640/680 六档横向溢出（560 档溢出 130px），修后全部 `滚动宽 = 内容宽`，操作列按钮右边界都在表内。
+2. 同一页套新旧 CSS 各出图（560/720/900），560 档：旧图「调试端口」占位、「操作」列看不见；新图五列齐全、按钮完整。
+3. 新增 `test/features-v02110.mjs` 6 项（条件组不被加前缀、条件组内规则在作用域里、行网格无固定 min-width 且店铺名列 1.25fr、两档窄布局收列+缩按钮、状态文字 ellipsis、版本）；`test/smoke.mjs` 里「列表 6 列对齐」的旧断言同步改成新网格。
+
+## v0.21.9（2026-12-07）
+
+**需求**：「我的店铺管理插件有时候ui样式会变」（0.21.8 修了重插 style 的闪动，但花样还是偶尔换）。
+
+**原因**：一直用的 sa- 前缀类名跟 `dsh-plugin-shop-dashboard` 撞了，两边取值还不一样，特异性都是「一个类名」——谁把 `<style>` 插在 head 后面谁说了算。本插件 apply 时删了重插、对方只插一次，插件热重载或更新一次，挂载顺序就翻一次，于是按钮从 `padding:6px 12px` 变 `0 10px`、tab 从胶囊 `999px` 变方角 `7px`、主按钮从实心绿变半透明、`.sa-hint` 字号 11/11.5、`.sa-card` 间距 10/12、`.sa-empty` 从居中变 flex 左对齐加虚线框。对着 dashboard 的真 CSS 做瀑布模拟：15 个属性里 13 个会随插入顺序翻转。
+
+**改动**
+
+1. 所有规则统一加 `.sa-root` 作用域（渲染根就是它）：特异性 0,1,0 → 0,2,0，顺序怎么换都赢，也不会漏到别人的界面上；弹层、toast 都渲染在 `.sa-root` 里，一并覆盖。
+2. 对「对方声明了、这边没写」的属性（特异性管不到的）显式回写：`.sa-btn/.sa-tab` 的 `height:auto;line-height:inherit`、`.sa-input` 的 `height:auto`、`.sa-hint` 的 `line-height:inherit`、`.sa-empty` 回 `display:block` 去虚线框、`.sa-pill` 的 `line-height:inherit;cursor:default`，以及 `:active` 的 `transform:none`（状态反馈只许改颜色那条规矩）；`.sa-tab[data-on="1"]` 补 `color:inherit`（对方同名状态规则同为 0,2,0，会打平，不写回来「全部」两个字在灰/绿之间换）。
+3. 自检新增 `test/features-v0222.mjs`（7 项：作用域覆盖率、声明体未改、双顺序瀑布一致性、回写存在、走的是 `scopeCss(CSS_RAW)`、版本）。
+
+**验证**
+
+1. `node test/features-v0222.mjs`：7 项通过；`test/features-v0221.mjs` 6 项、`test/smoke.mjs` 113 项、`tools/check-syntax.mjs` 154 文件全过。
+2. 用两个插件的真 CSS 各跑一遍瀑布：修前 13/15 个属性随顺序翻转，修后 15/15 两种顺序取值一致且等于设计值。
+
+## v0.21.8（2026-12-07）
+
+**需求**：「一键登录没反应，还有有时候样式会变」。
+
+**改动**
+
+1. 一键检测 / 一键登录点了立刻弹提示，进度里带当前店铺名（`2/5 · 韩品兰坊`），结束的汇总会附上失败原因；之前只有按钮上那串小字，等几十秒看起来像没反应。
+2. 修掉一处真实串台：ego 空间 id 会被复用，原实现「名字找不到就按 id 认」，本机实测把拼多多店的登录填进了另一个店遗留的「店铺-抖音自检店 (2)」窗口。现在只有 id 对应空间与目标店铺同属一家（去掉「店铺-」前缀和结尾序号后一致）才认 id，否则按正确名字新开窗口。
+3. 样式注入不再每次重插 style 节点：内容相同就保持原节点，避免重挂载时整页闪一下（「有时候样式会变」）。
+4. info 级提示补上样式（此前只有 ok / err 两种配色）。
+5. 自检新增 `test/features-v0221.mjs`（6 项：空间名归一化、id 串台不命中、ego 守卫存在、立即反馈与进度文案、样式节点复用、版本）。
+
+**验证**
+
+1. `node test/features-v0221.mjs`：6 项通过。
+2. 真机：对本机拼多多店调用 `POST /accounts/:id/autologin`，15 秒返回，填表与提交都成功（`filled.user/pass/submitted` 均为 true）。
+
+## v0.21.7（2026-12-07）
 
 **需求**：读不到 cookie 就不要显示中间态，直接按失效处理。
 
