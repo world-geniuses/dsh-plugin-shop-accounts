@@ -1,3 +1,52 @@
+## v0.21.31（2026-12-11）
+
+**需求**：同事在另一台机器（ego lite 0.6.4.31 在跑、Program Files 里另装了 0.6.4.33）上，插件的 ego 操作全报 `ego 没有返回结果（退出码 5）：Failed to connect to ego_cli bootstrap`，文案还带一句 sandbox note，看着像权限问题；临时只有手动设 `EGOLITE_CLI` 才能用。
+
+**原因**：`egoCliCandidates()` 把「Program Files 里的版本目录」排在 `~/.local/share/ego/active_version_dir` 之前，而且版本号高的在前。只要装过更新的版本但没在跑，`resolveEgoCli()` 就会拿**新版 CLI 去连老版 app**，bootstrap 必然连不上。
+
+**改动**：
+
+1. `lib/platform/win32.mjs`：`egoCliCandidates()` 改成 **active_version_dir 排最前**（它才是「此刻真正在跑的版本」），版本目录与 PATH 只作兜底；
+2. `lib/ego.mjs`：新增 `egoCliChain()`（配置 → `EGOLITE_CLI` / `PDD_EGOLITE_CLI` → 本进程跑通过的 → 自动探测；去重、只留存在的路径）与 `runWithCliFallback()`（连不上 bootstrap 就换下一个候选，最多试 3 个，试通的记进 `cliLearned`）；页面/登录/超时这类问题不换 CLI；
+3. `runOnce()` 把 bootstrap 失败单独判成 `EGO_CLI_UNREACHABLE`，带 `hint`（把 `EGOLITE_CLI` 指到 `active_version_dir/ego-browser.exe`）与失败时用的 `cli`；`egoRpa()` 与 `collect-support.mjs` 把 `hint` / `triedCli` 透传给调用方，不再混成含义模糊的 `EGO_RPA_FAILED`。
+
+**验证**：`npm test` 全绿，含 `features-v02029` 新增的 D1–D4（候选链有序无重复、bootstrap 文案识别、`EGOLITE_CLI` 生效、collect 层透传 hint）。
+
+## v0.21.30（2026-12-10）
+
+**需求**：拼多多「商品数据」页的数字用 spider 私有区字体混淆，一个字都读不出来 → 商品的当天明细（访客/浏览/成交/转化率/收藏）拿不到。
+
+**原因**：`FONT_DECODE_EXPR_FN` 把字形 bbox **强行拉伸**成 32×48 再和参考数字比 IoU。数字「1」的 bbox 又窄又高（约 17×45），拉满之后和「0」「6」几乎一个样；「7」「3」的斜笔也被拉直。真机上表现为：`0`、`2` 能解出来，`1`、`3`、`7` 全判成 `ambiguous`。
+
+**改动**（`lib/rpa.mjs` 的 `FONT_DECODE_EXPR_FN`）：
+
+1. 归一化改成**等比缩放 + 居中**（32×32 网格），保留字形原本的宽窄与倾斜；
+2. 每个字形多带 `ratio = 宽/高`；
+3. 数字比对前先过宽高比闸门（差 > 0.16 直接不认），得分 `iou − 0.6×|Δratio|`，门槛 0.45 / margin 0.05；
+4. 符号（`¥ % . -` 这类又扁又长）宽高比容忍放宽到 0.6，仍靠原来的 0.78 硬门槛兜住。
+
+**验证**：真机（吸音隔热教授 · 拼多多）同一页面上的三个码位，改前只解出 `U+EE5D→0`，改后 `U+E573→7`、`U+E869→8`、`U+EE5D→0` 全解出；`npm test` 全绿（含 `features-v0168` 的「表达式必须是合法 JS、不联网、只用页面字体」护栏）。
+
+## v0.21.29（2026-12-08）
+
+**需求**：多店铺巡检时发现，同一家淘宝店「有时保活成功、有时报 `fetch_failed`」——保活判活和「多店铺体检」都依赖 `egoPing`，而它在某些页面上必失败。
+
+**原因**：`egoPing` 用 `page.fetch(url)`，本质是页面里的 `window.fetch`，**受页面 CORS 与 CSP `connect-src` 约束**。实测：
+
+- 窗口停在 `sycm.taobao.com`（上次导出报表留下的页面），去 fetch `qn.taobao.com/home.htm/QnworkbenchHome/` → `TypeError: Failed to fetch`；
+- 换成同主机的 `https://sycm.taobao.com/` 仍然失败（CSP 限制）；
+- 只传空 `url`、直接 fetch 标签页自己的地址 → `200`、225 ms。
+
+对淘宝/天猫这种「工作台域名 ≠ 当前停留域名」的店铺，等于判活长期假失败。
+
+**改动**（`lib/ego.mjs` 的 `ping`）：
+
+1. 把 fetch 收成 `doFetch(u)`，两条分支（`page.fetch` / `page.evaluate`）共用；
+2. 首次失败且错误像 CORS/CSP（`Failed to fetch` / `CORS` / `Content Security Policy` / `blocked`）时，用**标签页当前 URL** 再试一次，成功则继续判活并置 `fellBack: true`；
+3. 结果多带一个 `fellBack` 字段，调用方一眼能看出走了兜底。
+
+**验证**：`test/features-v02129.mjs`（7 项，含「ping 分支里不许出现 `\/`」的模板字符串护栏）；真机对韩品兰坊复测：`{"ok":true,"status":200,"fellBack":true,"ms":225}`（此前 `fetch_failed`）。
+
 ## v0.21.28（2026-12-08）
 
 **需求**：用户问「其他浏览器做适配了吗」——此前保活整条链路写死 ego（`ensureEgoApp` + `egoOpenAccount` + `egoPing` + `egoCheckAccount` + `autoLogin({ backend: 'egolite' })`），选 Chrome 后端的店铺一开保活就会被拉去开 ego 窗口。

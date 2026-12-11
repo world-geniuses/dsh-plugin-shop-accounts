@@ -432,17 +432,18 @@ node test/features-v02125.mjs  # 8 项：换配置认窗口按 profile 过滤：
 node test/features-v02126.mjs  # 13 项：登录保活：90 分钟一趟（夹 30~1440）、ego 没开自己拉起、掉了自动代填、心跳 5 分钟扫一次串行跑
 node test/features-v02127.mjs  # 12 项：保活改成「在工作页发一次带 cookie 的 GET」（ego 不让读 cookie，但 page.fetch 自带凭据）：只接管已开窗口、发完立刻还回去、落到 /login 才算掉线
 node test/features-v02128.mjs  # 16 项：保活适配 Chrome 后端（CDP fetch 判活 / 分开重登 / 读整罐快照）
+node test/features-v02129.mjs  # 7 项：ping 的 CORS/CSP 兜底（跨域失败退回标签页自身 URL）
 node test/live-probe.mjs pdd   # 真机链路：临时档案启动无头 Chrome，读取 cookie 后关闭 + 「慢跳转」回归
 node test/live-probe.mjs all   # 六个平台依次验证（建议逐个执行，共用档案会串 cookie）
 ```
 
-`npm test` 一次执行上述前 106 套（零依赖、不触碰真实账号、不启动浏览器）。
+`npm test` 一次执行上述前 107 套（零依赖、不触碰真实账号、不启动浏览器）。
 
 `smoke.mjs` 通过 `DSH_SHOP_ACCOUNTS_DIR` 将数据目录指向临时目录，不触碰真实账号、不启动任何浏览器。`live-probe.mjs` 会真实启动无头 Chrome（临时档案、不弹窗口、不触碰店铺档案），验证「启动 → 调试端口 → `Network.getAllCookies`（读取 HttpOnly cookie 的唯一可靠途径）→ 正常关闭」这条链路。
 
 发布与校验脚本在仓库的 `tools/` 目录：`npm run readme` 重建上面的自检清单，`npm run check` 做语法检查，`npm run suites` 一次跑完全部套件，`npm run doctor` 检查 README 锚点 / 口语化表达 / 脱敏。用法见 [tools/README.md](tools/README.md)。
 
-- 自检：**1562 项**（`npm test` 一次执行，不启动浏览器、不触碰真实账号；明细见[自检](#自检)）
+- 自检：**1569 项**（`npm test` 一次执行，不启动浏览器、不触碰真实账号；明细见[自检](#自检)）
 
 ---
 
@@ -489,7 +490,7 @@ tools/              发布与校验脚本（重建自检清单 / 语法检查 / 
 
 ## 更新日志
 
-当前版本 **0.21.28**。逐版变更、修复原因与验证记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **0.21.31**。逐版变更、修复原因与验证记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 
