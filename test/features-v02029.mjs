@@ -132,6 +132,15 @@ await test('D2 源码里 bootstrap 连不上会被识别成 EGO_CLI_UNREACHABLE 
   assert.ok(/cliLearned/.test(src), '没有记住跑通过的那个 CLI');
 });
 
+await test('D2b bootstrap 判定不吞页面故障，记住的 CLI 连不上会自愈', () => {
+  const src = read('lib/ego.mjs');
+  const fnBody = (src.match(/function isBootstrapErrorText\([\s\S]*?\n\}/) || [''])[0];
+  assert.ok(fnBody, '找不到 isBootstrapErrorText()');
+  assert.ok(/ego_cli bootstrap/.test(fnBody), '应认得 ego_cli bootstrap');
+  assert.ok(!/Cannot connect to the browser/.test(fnBody), '不应把浏览器/CDP 故障当成 CLI 版本错配');
+  assert.ok(/cli === cliLearned\) cliLearned = ''/.test(src), '记住的 CLI 连不上时应清空 cliLearned');
+});
+
 await test('D3 resolveEgoCli() 认得 EGOLITE_CLI 环境变量', () => {
   const tmp = path.join(os.tmpdir(), 'ego-cli-' + Date.now() + '.exe');
   fs.writeFileSync(tmp, '', 'utf8');

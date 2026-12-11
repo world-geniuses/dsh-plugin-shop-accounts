@@ -1,3 +1,16 @@
+## v0.21.32（2026-12-11）
+**需求**：v0.21.31 上线后自查代码，修掉「换 CLI 兜底」自己带出来的两个坑。
+
+**原因**：
+1. `isBootstrapErrorText()` 除了认 `ego_cli bootstrap`，还顺手匹配了 `Cannot connect to the browser` —— 后者是 CDP/浏览器侧的普通故障（页面崩了、调试端口没了）。撞上它会误判成「CLI 版本错配」，于是白试 3 个候选 CLI，最后报 `EGO_CLI_UNREACHABLE` 并给出指向 `active_version_dir` 的错误建议，真正的页面故障反而被这句话盖住。
+2. `cliLearned` 只记不清：ego 升级 / 换目录 / 卸载后，被记住的那个 CLI 已经连不上，但每次调用仍先试它（固定浪费一次带超时的失败），直到进程重启才恢复。
+
+**改动**：
+1. `lib/ego.mjs`：`isBootstrapErrorText()` 收紧为 `/ego_cli bootstrap|Failed to connect to ego_cli|ECONNREFUSED.*ego_cli/`，不再吞 `Cannot connect to the browser`。
+2. `lib/ego.mjs`：`runWithCliFallback()` 里对「被记住的 CLI 也连不上」的情况立即 `cliLearned = ''`，下次按候选重新探测；成功时照旧记新的。
+
+**验证**：`npm test` 全绿；`node scripts/ads-pdd.mjs --account 吸音隔热教授 --period 7d` 实跑正常（页面故障仍按页面错误返回，不再被改写成 CLI 版本问题）。
+
 ## v0.21.31（2026-12-11）
 
 **需求**：同事在另一台机器（ego lite 0.6.4.31 在跑、Program Files 里另装了 0.6.4.33）上，插件的 ego 操作全报 `ego 没有返回结果（退出码 5）：Failed to connect to ego_cli bootstrap`，文案还带一句 sandbox note，看着像权限问题；临时只有手动设 `EGOLITE_CLI` 才能用。
