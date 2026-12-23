@@ -164,7 +164,10 @@ test('Windows 从临时注册表项识别带空格的非默认安装位置',
     reg('add',key,'/v','InstallLocation','/d',a.root,'/f');
     const rows=await systemLocations('win32');
     assert.ok(rows.some(r=>r.source==='registry' && r.path===a.root));
-    assert.equal(resolveInstallation({system:'win32',locations:rows.filter(r=>r.path===a.root)}).cli,a.cli);
+    const match=resolveInstallation({system:'win32',locations:rows.filter(r=>r.path===a.root)});
+    assert.equal(match.state,'stopped');
+    assert.equal(match.source,'registry');
+    assert.equal(match.tools[0],a.cli);
   });
 test('Windows 按实际运行的程序路径识别非默认目录，无需注册表',
   {skip:process.platform!=='win32'||process.env.GITHUB_ACTIONS!=='true'},async t=>{
