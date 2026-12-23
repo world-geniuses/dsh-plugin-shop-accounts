@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {execFileSync,spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -164,4 +165,24 @@ test('Windows 从临时注册表项识别带空格的非默认安装位置',
     const rows=await systemLocations('win32');
     assert.ok(rows.some(r=>r.source==='registry' && r.path===a.root));
     assert.equal(resolveInstallation({system:'win32',locations:rows.filter(r=>r.path===a.root)}).cli,a.cli);
+  });
+test('Windows 按实际运行的程序路径识别非默认目录，无需注册表',
+  {skip:process.platform!=='win32'||process.env.GITHUB_ACTIONS!=='true'},async t=>{
+    const dir=fixture(t), a=windows(dir);
+    // A local Node fixture only. No browser, credentials or network access.
+    copyFileSync(process.execPath,a.app);
+    const child=spawn(a.app,['-e','process.stdout.write("ready");setTimeout(()=>{},30000)'],
+      {windowsHide:true,stdio:['ignore','pipe','ignore']});
+    const closed=once(child,'close');
+    try {
+      const ready=await Promise.race([once(child.stdout,'data'),closed.then(()=>null)]);
+      assert.ok(ready);
+      const rows=await systemLocations('win32');
+      const hit=rows.find(r=>r.source==='process' && r.pid===child.pid);
+      assert.equal(hit?.path.toLowerCase(),a.app.toLowerCase());
+      assert.equal(resolveInstallation({system:'win32',locations:[hit]}).state,'detected');
+    } finally {
+      child.kill();
+      await closed;
+    }
   });
