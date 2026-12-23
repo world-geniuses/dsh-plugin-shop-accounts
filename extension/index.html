@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>店铺账号 · ShelfHub Accounts</title>
+<title>账号管理 · ShelfHub Accounts</title>
 <link rel="stylesheet" href="app.css">
 <script src="app.js" defer></script>
 </head>
 <body>
 <header><div class="inner bar">
   <div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="9" fill="#a5f6c8"/><path d="m7 12 9-5 9 5-9 5zM7 17l9 5 9-5M7 22l9 5 9-5" fill="none" stroke="#0b3b31" stroke-width="2.4" stroke-linejoin="round"/></svg>ShelfHub <span>Accounts</span></div>
-  <nav hidden><button data-view="accounts" class="selected">店铺账号</button><button data-view="history">操作记录</button></nav>
+  <nav hidden><button data-view="accounts" class="selected">账号管理</button><button data-view="history">操作记录</button><button data-view="browser">浏览器设置</button></nav>
   <button id="connection" disabled><i></i><span>等待连接</span></button>
 </div></header>
 <main class="inner">
@@ -25,19 +25,54 @@
     <details><summary>如何获取新的配对码？</summary><p>在安装目录打开终端，运行以下命令。</p><code>node bin/shelfhub-accounts.mjs pair</code></details>
   </section>
   <section id="dashboard" hidden>
-    <div class="title"><div><h1>店铺账号</h1><p id="stats"></p></div>
-    <div class="actions"><button data-action="refresh" class="outline" data-icon="refresh">刷新</button><button data-action="add" class="primary" data-icon="plus">绑定店铺</button></div></div>
-    <div class="filter"><div id="filters"></div>
-      <label class="search"><span data-icon="search"></span><input type="search" id="query" placeholder="查找店铺或配置" aria-label="查找店铺或配置"></label>
+    <div class="title"><div><h1>账号管理</h1><p id="stats"></p></div>
+    <div class="actions"><button data-action="refresh" class="outline" data-icon="refresh">刷新</button><button data-action="add" class="primary" data-icon="plus">添加账号</button></div></div>
+    <div id="browserAlert" hidden><span></span><button data-view="browser">前往设置 →</button></div>
+    <div class="filter"><div id="filters">
+        <select id="platformFilter" aria-label="按平台筛选"></select>
+        <select id="groupFilter" aria-label="按分组筛选"></select>
+        <select id="profileFilter" aria-label="按 Profile 筛选"></select>
+      </div>
+      <label class="search"><span data-icon="search"></span><input type="search" id="query" placeholder="搜索账号、平台或分组" aria-label="搜索账号、平台或分组"></label>
     </div>
-    <div class="table"><div class="row head"><span>店铺与平台</span><span>专用配置</span><span>身份核对</span><span>环境与任务</span><span>操作</span></div>
+    <div class="table"><div class="row head"><span>账号与平台</span><span>浏览器配置</span><span>身份核对</span><span>环境与任务</span><span>操作</span></div>
       <div id="rows"></div>
     </div>
-    <div class="foot"><span id="stamp"></span><span>身份状态以最近一次后台核对为准</span></div>
+    <div class="foot"><span id="stamp"></span><span>人工确认仅记录核对时间，自动核对以后台显示的名称为准</span></div>
   </section>
   <section id="history" hidden>
     <div class="title"><div><h1>操作记录</h1><p>最近 80 次本机操作</p></div><button data-action="refresh" class="outline" data-icon="refresh">刷新</button></div>
     <div class="table" id="events"></div>
+  </section>
+  <section id="browser" hidden>
+    <div class="title"><div><h1>浏览器设置</h1><p>管理登录与核对账号时使用的 Ego Lite。</p></div>
+      <div class="actions">
+        <button data-action="browser-status" class="outline" data-icon="refresh">重新识别</button>
+        <button data-action="browser-test" class="primary" disabled>测试连接</button>
+      </div>
+    </div>
+    <div class="table browserCard">
+      <div class="browserIntro">
+        <span data-icon="monitor" class="browserIcon"></span>
+        <div><div class="browserName"><strong>Ego Lite</strong><span id="browserVersion"></span><span class="badge" id="browserStatus" role="status">识别中</span></div>
+          <p id="browserHint"></p></div>
+      </div>
+      <dl>
+        <div><dt>识别方式</dt><dd id="browserSource">自动识别</dd></div>
+        <div><dt>安装位置</dt><dd id="browserRoot"></dd></div>
+        <div><dt>主程序</dt><dd id="browserApp"></dd></div>
+        <div><dt>配套命令行</dt><dd id="browserCli"></dd></div>
+      </dl>
+      <div class="browserControls">
+        <div id="browserDesktop" class="actions" hidden>
+          <button class="outline" data-action="browser-pick" data-icon="folder">选择主程序</button>
+          <button class="outline" data-action="browser-pick-folder">选择安装目录</button>
+          <button data-action="browser-auto" hidden>恢复自动识别</button>
+        </div>
+        <p id="browserHelp"></p>
+      </div>
+    </div>
+    <div class="foot"><span>测试仅检查浏览器能否响应，不会打开账号页面。</span><span id="browserTime"></span></div>
   </section>
 </main>
 <dialog id="panel"><div class="modal"><div class="modalTop"><h2></h2><button data-action="close" data-icon="close" aria-label="关闭"></button></div><div id="content"></div></div></dialog>

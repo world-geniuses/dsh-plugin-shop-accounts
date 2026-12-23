@@ -122,3 +122,48 @@ dialog::backdrop{background:#04271f60;backdrop-filter:blur(2px)}
 }
 .pair-result{margin:14px 0}
 .pair-result code{user-select:all;border-radius:8px;font-size:13px;cursor:text}
+
+#browserAlert,.browserIntro,.browserName{display:flex;align-items:center;gap:12px}
+#browserAlert{background:#fff7e7;color:#85501f;border:1px solid #f4e2c4;justify-content:space-between;padding:9px 14px 9px 20px;border-radius:10px;margin:0 0 24px}
+#browserAlert button{flex:none}
+.browserIntro{padding:24px 28px;gap:16px;border-bottom:1px solid var(--line)}
+.browserIcon{display:grid;place-items:center;width:50px;height:50px;border-radius:14px;color:var(--green);background:#e4f4ed;flex:none}
+.browserIcon .icon{width:25px;height:25px}
+.browserName{flex-wrap:wrap;gap:10px}
+.browserName strong{font-size:19px}
+.browserIntro p{margin:3px 0 0}
+#browserVersion{color:var(--muted);font-size:13px}
+#browserVersion:empty{display:none}
+.browserCard dl{margin:0;padding:6px 28px}
+.browserCard dl div{display:grid;grid-template-columns:132px 1fr;align-items:baseline;padding:15px 0;gap:12px}
+.browserCard dl div+div{border-top:1px solid #edf1ef}
+.browserCard dt{color:var(--muted)}
+.browserCard dd{margin:0;overflow-wrap:anywhere;min-width:0}
+.browserCard dd:not(#browserSource){font:13px/1.65 Menlo,Consolas,monospace;user-select:all}
+.browserControls{background:#fafcfb;padding:18px 28px;border-top:1px solid var(--line)}
+.browserControls .actions{flex-wrap:wrap}
+.browserControls .actions:not([hidden])+#browserHelp{margin-top:10px}
+#browserHelp{font-size:13px;margin:0}
+@media(max-width:840px){
+  nav{gap:4px}
+  nav button{padding:7px 10px}
+  .browserCard dl div{grid-template-columns:90px 1fr}
+  .browserIntro,.browserControls,.browserCard dl{padding-inline:18px}
+}
+@media(max-width:680px){
+  .browserCard dl div{grid-template-columns:1fr;gap:4px}
+  #browserAlert{flex-wrap:wrap}
+  .browserIcon{display:none}
+}
+
+#filters select{width:auto;min-width:115px;max-width:220px;margin:0;min-height:38px;padding-block:6px}
+#filters{gap:9px}
+.filter{gap:12px;flex-wrap:wrap}
+.editor .duo{grid-template-columns:repeat(2,minmax(0,1fr))}
+.editor .duo+.duo,.editor .custom+.duo,.editor .custom label{margin-top:14px}
+.editor>.outline{margin-top:14px}
+.editor select{max-width:100%;text-overflow:ellipsis}
+.avatar[data-platform=xiaohongshu]{background:#ffecef;color:#bd2038}
+.avatar[data-platform=github]{background:#edf0f5;color:#26314a}
+@media(max-width:840px){#filters select{max-width:140px}.search input{width:208px}}
+@media(max-width:680px){#filters select{min-width:0;flex:1}.search input{width:100%}}

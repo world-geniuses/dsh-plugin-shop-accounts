@@ -11,7 +11,7 @@ const pack = {
   name: 'shelfhub-accounts',
   productName: 'ShelfHub Accounts',
   version, main:'main.mjs', type:'module',
-  description:'Ego Lite 多店铺账号与登录环境管理',
+  description:'Ego Lite 多平台账号与登录环境管理',
   author:'world-geniuses', license:'MIT'
 };
 writeFileSync(join(stage, 'package.json'), JSON.stringify(pack, null, 2));
@@ -19,7 +19,7 @@ for (const file of ['main.mjs','preload.cjs','icon.png']) cpSync(join(here,file)
 for (const file of ['manifest.json','app.js','app.css','background.js','index.html'])
   cpSync(join(root,'extension',file),join(stage,'extension',file));
 // Never package the checkout or a user's app data. This list is the runtime import graph.
-for (const mod of ['store','coordination','ego','cdp','frames','rpa','json-metrics','chrome','slider',
+for (const mod of ['store','coordination','standalone/browser','standalone/browser-discovery','standalone/sites',
   'platforms','login-modes','platform/index','platform/win32','platform/darwin','platform/unsupported',
   'standalone/service','standalone/core','standalone/client','standalone/ego-driver']) {
   const file = 'lib/' + mod + '.mjs';

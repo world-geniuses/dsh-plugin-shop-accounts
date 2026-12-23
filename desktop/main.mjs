@@ -49,7 +49,7 @@ function setTray() {
   tray = new Tray(image);
   tray.setToolTip(name);
   const context = () => Menu.buildFromTemplate([
-    {label:'店铺管理',click:present},
+    {label:'账号管理',click:present},
     {type:'separator'},
     {label:'登录系统时自动启动',type:'checkbox',enabled:app.isPackaged,
      checked:app.isPackaged && app.getLoginItemSettings().openAtLogin,
@@ -67,7 +67,14 @@ async function start() {
   const {request} = await import('./lib/standalone/client.mjs');
   client = request;
   await app.whenReady();
-  if (smoke) service = await startService({port:0,schedule:false});
+  if (smoke) {
+    const {browserManager} = await import('./lib/standalone/browser.mjs');
+    const browser = browserManager({inventory:async()=>[],defaults:()=>({})});
+    const driver = {profiles:async()=>[
+      {id:'Profile 1',name:'运营工作台'}, {id:'Profile 2',name:'内容工作台'}
+    ]};
+    service = await startService({port:0,schedule:false,browser,driver});
+  }
   else {
     const existing = await request('list').catch(() => null);
     if (!existing?.accounts) {
@@ -101,8 +108,20 @@ async function start() {
       if (error) throw Error('无法打开扩展目录');
       return {folder};
     }
+    // The renderer can request a picker, but cannot supply a path to execute.
+    if (!smoke && (action === 'browser-pick' || action === 'browser-pick-folder')) {
+      const folder = action === 'browser-pick-folder';
+      const {canceled,filePaths} = await dialog.showOpenDialog(win, {
+        title:folder ? '选择 Ego Lite 安装目录' : '选择 Ego Lite 主程序',
+        properties:[folder ? 'openDirectory' : 'openFile'],
+        filters:folder ? [] : [{name:'Ego Lite',extensions:[mac ? 'app' : 'exe']}]
+      });
+      if (canceled || !filePaths[0]) return {canceled:true};
+      return client('browser-select',{selection:filePaths[0]});
+    }
+    if (!smoke && action === 'browser-auto') return client('browser-select',{selection:''});
     if (!dashboardActions.has(action) && action !== 'pair' && action !== 'revoke') throw Error('不支持该操作');
-    if (smoke && !['list','history'].includes(action)) throw Error('自检只允许读取测试数据');
+    if (smoke && !['list','history','browser-status','profiles'].includes(action)) throw Error('自检只允许读取测试数据');
     const result = await client(action,args);
     if (action === 'list' && result.accounts && result.platforms?.length) loaded = true;
     return result;
@@ -112,7 +131,48 @@ async function start() {
     try {
       const canRender = await win.webContents.executeJavaScript(
         'document.querySelector("#dashboard").hidden === false && !!document.querySelector("#rows .empty")');
-      if (!canRender) throw Error('未显示空店铺列表');
+      if (!canRender) throw Error('未显示空账号列表');
+      const settings = await win.webContents.executeJavaScript(`
+        (async () => {
+          document.querySelector('nav [data-view=browser]').click();
+          const page = document.querySelector('#browser');
+          for (let i=0; i<100; i++) {
+            if (!page.hidden && page.dataset.state === 'missing' && !page.querySelector('[data-action=browser-pick]').disabled)
+              return !document.querySelector('#browserAlert').hidden &&
+                !!page.querySelector('[data-action=browser-pick]').offsetWidth &&
+                page.querySelector('[data-action=browser-test]').disabled;
+            await new Promise(resolve=>setTimeout(resolve,30));
+          }
+          return false;
+        })()`);
+      if (!settings) throw Error('浏览器设置页未显示手动选择入口');
+      for (const [platform,accountName] of [['taobao','示例店铺'],['pdd','示例商家'],['xiaohongshu','内容账号']])
+        await client('add',{platform,name:accountName,profileId:'Profile 1',group:'运营一组'});
+      const shared = await win.webContents.executeJavaScript(`
+        (async () => {
+          const q=s=>document.querySelector(s);
+          const wait=async ready=>{
+            for(let i=0;i<100;i++){
+              if (ready()) return;
+              await new Promise(resolve=>setTimeout(resolve,30));
+            }
+            throw Error('没有显示预期的账号或配置');
+          };
+          q('nav [data-view=accounts]').click();
+          await wait(()=>!q('#dashboard').hidden && document.querySelectorAll('#rows .row').length===3);
+          q('[data-action=add]').click();
+          await wait(()=>q('.editor') && q('.editor>label select')?.options.length===3);
+          const platform=q('.editor .duo select');
+          const profile=q('.editor>label select');
+          function choose(value) { platform.value=value; platform.dispatchEvent(new Event('change')); }
+          choose('tmall');
+          if (!profile.options[1].disabled || profile.options[2].disabled) return false;
+          choose('github');
+          if (profile.options[1].disabled || !profile.options[1].text.includes('可共用')) return false;
+          choose('custom');
+          return !q('.editor .custom').hidden && q('.editor .custom input[type=url]').required;
+        })()`);
+      if (!shared) throw Error('多平台账号绑定或冲突提示异常');
       const {code} = await client('pair');
       if (!code?.startsWith(service.port + '.')) throw Error('服务未能生成配对码');
       await service.close();

@@ -133,7 +133,7 @@
     "features91": "node test/features-v02128.mjs",
     "features92": "node test/features-v02129.mjs",
     "accounts": "node bin/shelfhub-accounts.mjs",
-    "test:accounts": "node --test test/standalone.test.mjs"
+    "test:accounts": "node --test test/standalone.test.mjs test/browser.test.mjs"
   },
   "dsh": {
     "manifestVersion": 1,

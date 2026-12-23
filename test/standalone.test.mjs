@@ -7,6 +7,7 @@ import {execFileSync,execFile} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {createCore} from '../lib/standalone/core.mjs';
+import {accountSite,loginScope,platforms,siteUrl} from '../lib/standalone/sites.mjs';
 import {browserProbe,classify,finishProbe} from '../lib/standalone/ego-driver.mjs';
 import {startService} from '../lib/standalone/service.mjs';
 import {endpoint,endpointFile,request} from '../lib/standalone/client.mjs';
@@ -44,15 +45,15 @@ after(() => {
   rmSync(tmp,{recursive:true,force:true});
 });
 
-test('全平台独占、默认配置、重复店名、非法类型', async () => {
+test('默认配置、重复名称、非法类型、同平台不同角色冲突', async () => {
   await assert.rejects(core.run('add',{...add,profileId:'Default'}),err('PROFILE'));
-  await assert.rejects(core.run('add',{...add,accountType:'buyer'}),err('PLATFORM'));
+  await assert.rejects(core.run('add',{...add,accountType:'invalid'}),err('PLATFORM'));
   await core.run('add',add);
-  await assert.rejects(core.run('add',{...add,platform:'taobao'}),err('SHARED'));
+  await assert.rejects(core.run('add',{...add,accountType:'buyer'}),err('SHARED'));
   await assert.rejects(core.run('add',{...add,profileId:'Profile 2'}),err('DUPLICATE'));
   assert.equal(log.length,0);
   const copy = readAccounts().accounts;
-  assert.throws(() => writeAccounts([...copy,{id:'acc_jd_1',platform:'jd',egoProfile:profile}]),/独占/);
+  assert.throws(() => writeAccounts([...copy,{id:'acc_pdd_1',platform:'pdd',egoProfile:profile}]),/独占/);
 });
 
 test('旧插件记录需绑定，保护旧字段，清单和审计不输出登录资料',async () => {
@@ -206,7 +207,9 @@ test('Ego 运行时只操作新建专用空间，成功后另轮收尾，失败�
 });
 
 test('本地接口拒绝网页、未配对和串用，配对一次有效，重启保持，可撤销',async () => {
-  let server = await startService({port:0,driver,schedule:false});
+  const browser = {inspect:async()=>({state:'detected'}),test:async()=>({state:'connected'}),
+    select:async selection=>({manual:!!selection})};
+  let server = await startService({port:0,driver,schedule:false,browser});
   const post = async (action,args={},via=origin,key='') => {
     const res = await fetch('http://127.0.0.1:'+server.port+'/api',{method:'POST',
       headers:{'content-type':'application/json',Origin:via,Authorization:'Bearer '+key},
@@ -225,6 +228,10 @@ test('本地接口拒绝网页、未配对和串用，配对一次有效，重�
     assert.equal((await post('list',{},origin.replace(/b/g,'d'),key)).ok,false);
     assert.equal((await post('acquire',{},origin,key)).ok,false);
     assert.equal((await post('pair',{},origin,key)).ok,false);
+    assert.equal((await post('browser-status',{},origin,key)).data.state,'detected');
+    assert.equal((await post('browser-test',{},origin,key)).data.state,'connected');
+    assert.equal((await post('browser-select',{selection:'path'},origin,key)).ok,false);
+    assert.equal((await request('browser-select',{selection:'path'})).manual,true);
     await server.close();
     server = await startService({port:0,driver,schedule:false});
     assert.equal((await post('list',{},origin,key)).ok,true);
@@ -270,4 +277,107 @@ test('巡检遇到验证后停止，普通核对结果不能直接批准环境�
   assert.equal(db.prepare('SELECT count(*) AS n FROM timers').get().n,0);
   await assert.rejects(core.run('baseline',row),err('STALE'));
   await assert.rejects(core.run('acquire',{id}),err('IDENTITY'));
+});
+
+test('同一个 Profile 共用拼多多、淘宝和小红书，淘宝与天猫、1688、同平台买家及自定义入口不能混用',async()=>{
+  await core.run('add',add);
+  const tb=await core.run('add',{...add,platform:'taobao',group:'运营一组'});
+  const note=await core.run('add',{...add,platform:'xiaohongshu',accountType:'creator',group:'运营一组'});
+  const all=await core.run('list');
+  assert.equal(all.accounts.length,3);
+  assert.ok(all.accounts.every(a=>a.shared===2 && a.profileId===profile));
+  assert.equal(all.accounts[1].group,'运营一组');
+  assert.equal(note.manual,true);
+  assert.equal(tb.manual,false);
+  assert.equal((await core.run('profiles')).find(p=>p.id===profile).usedBy.length,3);
+  for(const args of [{platform:'tmall'},{platform:'ali1688'},{platform:'taobao',accountType:'buyer'},
+    {platform:'xiaohongshu',accountType:'personal'},
+    {platform:'custom',siteName:'工作台',siteUrl:'https://qn.taobao.com/home.htm'}]){
+    await assert.rejects(core.run('add',{...add,...args,name:'另一个账号'}),err('SHARED'));
+  }
+  const buyer=await core.run('add',{...add,platform:'taobao',profileId:'Profile 2',accountType:'buyer'});
+  await assert.rejects(core.run('update',{...buyer,profileId:profile}),err('SHARED'));
+  assert.equal((await core.run('list')).accounts.at(-1).profileId,'Profile 2');
+  assert.equal(log.length,0);
+});
+test('共享 Profile 的占用覆盖其它平台、绑定更新和巡检，释放凭证严格区分账号',async()=>{
+  const pdd=await core.run('add',add);
+  const tb=await core.run('add',{...add,platform:'taobao',interval:15});
+  const third=await core.run('add',{...add,name:'另一店',profileId:'Profile 2'});
+  const lease=await core.run('acquire',{id:pdd.id});
+  const [first,second,free]=(await core.run('list')).accounts;
+  assert.equal(second.busy.expires,first.busy.expires);
+  assert.equal(free.busy,null);
+  await assert.rejects(core.run('open',tb),err('BUSY'));
+  await assert.rejects(core.run('acquire',{id:tb.id}),err('BUSY'));
+  await assert.rejects(core.run('pause',second),err('BUSY'));
+  await assert.rejects(core.run('add',{...add,platform:'jd'}),err('BUSY'));
+  assert.throws(()=>writeAccounts([...readAccounts().accounts,
+    {id:'acc_jd_1',platform:'jd',egoProfile:profile,egoProfileName:'店铺一'}]),/占用/);
+  await assert.rejects(core.run('release',{id:tb.id,token:lease.token}),err('LEASE'));
+  assert.equal(await acquireAccountLock(tb.id,{wait:false}),null);
+  db.exec('UPDATE timers SET due=0');
+  await core.tick();
+  assert.equal(log.length,1);
+  await core.run('check',{id:third.id});
+  await core.run('release',lease);
+  const drop=await acquireAccountLock(tb.id,{wait:false});
+  assert.ok(drop);
+  await assert.rejects(core.run('check',{id:pdd.id}),err('BUSY'));
+  drop();
+  await core.tick();
+  assert.equal(log.length,3);
+});
+test('多个平台的普通账号可手动登录、记录人工确认。自动验证和任务占用不会误用人工状态',async()=>{
+  const account=await core.run('add',{...add,platform:'github',name:'研发账号'});
+  const {id}=account;
+  assert.equal(account.accountType,'personal');
+  assert.equal(accountSite(account).homeUrl,'https://github.com/');
+  assert.equal(classify(account,{address:'https://github.com/',count:1,exact:true}),'unknown');
+  await assert.rejects(core.run('confirm',account),err('STALE'));
+  await assert.rejects(core.run('update',{...account,interval:15}),err('MANUAL'));
+  await core.run('login',account);
+  const pending=await shop();
+  assert.ok(pending.confirmable);
+  const confirmed=await core.run('confirm',pending);
+  assert.equal(confirmed.status,'confirmed');
+  assert.equal(confirmed.confirmable,false);
+  await assert.rejects(core.run('acquire',{id}),err('MANUAL'));
+  await assert.rejects(core.run('check',{id}),err('MANUAL'));
+  await core.run('inspect',{id});
+  await core.run('open',{id});
+  assert.equal((await shop()).status,'unknown');
+  assert.deepEqual(log.map(l=>l.action),['login','inspect','open']);
+});
+test('自定义网站校验地址与子域冲突，修改入口需重新确认',async()=>{
+  const custom={...add,platform:'custom',siteName:'企业站',siteUrl:'https://console.example.com.cn/work',group:'运营'};
+  for(const raw of ['http://example.com','https://localhost','https://10.0.0.2/','https://[::1]/','file:///tmp/',
+    'https://user:pass@example.com','https://a.example.com/?key=1','https://example.com:8443','https://example.com/#private']){
+    assert.equal(siteUrl(raw),'');
+    await assert.rejects(core.run('add',{...custom,siteUrl:raw}),err('SITE'));
+  }
+  const first=await core.run('add',custom);
+  assert.equal(first.scope,'web:example.com.cn');
+  assert.equal(accountSite(readAccounts().accounts[0]).homeUrl,custom.siteUrl);
+  await assert.rejects(core.run('add',{...custom,name:'分站',siteUrl:'https://login.example.com.cn/'}),err('SHARED'));
+  const second=await core.run('add',{...custom,siteName:'供应商',siteUrl:'https://vendor.com.cn/'});
+  await assert.rejects(core.run('update',{...second,name:'另一个',siteUrl:'https://sales.example.com.cn/'}),err('SHARED'));
+  await core.run('open',first);
+  const checked=await core.run('confirm',await shop());
+  const updated=await core.run('update',{...checked,siteUrl:'https://example.com.cn/account'});
+  assert.equal(updated.status,'unknown');
+  assert.equal(updated.confirmable,false);
+  assert.equal(updated.group,'运营');
+});
+test('所有预设平台类型均有入口和登录分组，网页入口不会冒充商家端',()=>{
+  const presets=platforms.filter(p=>p.id!=='custom');
+  assert.equal(presets.length,32);
+  assert.equal(new Set(presets.map(p=>p.id)).size,presets.length);
+  for (const p of presets) for (const accountType of p.types) {
+    const row={platform:p.id,accountType};
+    assert.ok(loginScope(row));
+    assert.match(accountSite(row).homeUrl,/^https:\/\//);
+  }
+  assert.equal(accountSite({platform:'pdd',accountType:'buyer'}).homeUrl,'https://mobile.yangkeduo.com/');
+  assert.equal(loginScope({platform:'google'}),loginScope({platform:'youtube'}));
 });

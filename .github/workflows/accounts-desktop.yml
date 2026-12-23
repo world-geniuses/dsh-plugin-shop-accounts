@@ -8,6 +8,7 @@ on:
       - 'extension/**'
       - 'integrations/mcp/**'
       - 'test/standalone.test.mjs'
+      - 'test/browser.test.mjs'
       - '.github/workflows/accounts-desktop.yml'
   workflow_dispatch:
 permissions:
@@ -25,6 +26,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --prefix integrations/mcp --ignore-scripts --no-audit --no-fund
+      - run: npm run platform
       - run: npm run test:accounts
       - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
       - run: npm --prefix desktop run build -- --win nsis --x64 --publish never

@@ -3,12 +3,13 @@ import {parseArgs} from 'node:util';
 import {request} from '../lib/standalone/client.mjs';
 
 const usage = [
-  'ShelfHub Accounts · Ego Lite 店铺管理',
+  'ShelfHub Accounts · Ego Lite 账号管理',
   '  serve [--port 17831]   启动本机服务，Ctrl+C 停止',
   '  pair / revoke          生成一次性配对码 / 解除所有扩展配对',
-  '  list / profiles / history',
-  '  add --platform pdd --name 店铺全名 --profile-id "Profile 2" [--type seller] [--interval 0]',
-  '  update ID --version 版本号 [--name 店铺全名] [--profile-id ID] [--interval 分钟]',
+  '  list / profiles / history / browser-status / browser-test',
+  '  add --platform pdd --name 账号全名 --profile-id "Profile 2" [--type seller] [--group 分组] [--interval 0]',
+  '  add --platform custom --site-name 网站名称 --site-url https://example.com/ --name 账号名称 --profile-id "Profile 2"',
+  '  update ID --version 版本号 [--name 账号全名] [--group 分组] [--profile-id ID] [--interval 分钟]',
   '  open ID / login ID / check ID / inspect ID [--ip]',
   '  baseline ID / pause ID / resume ID   须带 --version 版本号',
   '  acquire ID [--minutes 15] [--ip]',
@@ -18,6 +19,7 @@ const usage = [
 async function main() {
   const {values,positionals:[action,id,...rest]} = parseArgs({allowPositionals:true,options:{
     port:{type:'string'},platform:{type:'string'},name:{type:'string'},type:{type:'string'},
+    group:{type:'string'},'site-name':{type:'string'},'site-url':{type:'string'},
     'profile-id':{type:'string'},interval:{type:'string'},version:{type:'string'},minutes:{type:'string'},
     ip:{type:'boolean'},help:{type:'boolean',short:'h'}
   }});
@@ -34,7 +36,8 @@ async function main() {
     return;
   }
   const args = {id, profileId: values['profile-id'], accountType:values.type, platform:values.platform,
-    name:values.name, ip:values.ip, version:values.version};
+    name:values.name, ip:values.ip, version:values.version,
+    group:values.group, siteName:values['site-name'], siteUrl:values['site-url']};
   for (const field of ['interval','minutes']) {
     if (values[field] != null) {
       if (!/^\d+$/.test(values[field])) throw Error('请输入整数');
