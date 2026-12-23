@@ -1,0 +1,16 @@
+{
+  "name": "shelfhub-accounts-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:app": "node stage.mjs",
+    "start": "npm run prepare:app && electron app",
+    "test": "npm run prepare:app && electron app --smoke-test",
+    "build": "npm run prepare:app && electron-builder --config builder.yml"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

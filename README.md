@@ -16,6 +16,13 @@
 
 </div>
 
+## ShelfHub Accounts 独立版
+
+[下载 Windows 和 macOS 桌面版](https://github.com/world-geniuses/dsh-plugin-shop-accounts/releases/tag/accounts-v1.0.0)。安装后直接打开店铺管理窗口。桌面版内置本机服务，支持系统托盘和可选的登录自启。浏览器扩展、命令行和 MCP 都能连接同一份账号资料。
+
+[安装、配对和接入 Agent 的步骤](ACCOUNTS.md) · [浏览器扩展](extension) · [命令行](bin/shelfhub-accounts.mjs)
+
+
 ---
 
 ## 为什么需要它

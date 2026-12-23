@@ -1,0 +1,40 @@
+name: ShelfHub Accounts desktop
+on:
+  push:
+    branches: [codex/shelfhub-accounts]
+    paths:
+      - 'desktop/**'
+      - 'lib/**'
+      - 'extension/**'
+      - 'integrations/mcp/**'
+      - 'test/standalone.test.mjs'
+      - '.github/workflows/accounts-desktop.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Install and test Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix integrations/mcp --ignore-scripts --no-audit --no-fund
+      - run: npm run test:accounts
+      - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix desktop run build -- --win nsis --x64 --publish never
+      - name: Verify installed desktop app in a temporary directory
+        shell: pwsh
+        run: ./desktop/check-setup.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: desktop/dist/*-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

@@ -1,0 +1,43 @@
+appId: com.lanjiaotrade.shelfhub.accounts
+productName: ShelfHub Accounts
+directories:
+  app: app
+  output: dist
+asar: true
+npmRebuild: false
+publish: null
+files:
+  - "**/*"
+mac:
+  category: public.app-category.business
+  icon: icon.png
+  identity: "-"
+  hardenedRuntime: false
+  notarize: false
+  target: dmg
+  artifactName: ShelfHub-Accounts-${version}-macOS-${arch}.${ext}
+dmg:
+  title: ShelfHub Accounts
+  contents:
+    - x: 140
+      y: 155
+    - x: 400
+      y: 155
+      type: link
+      path: /Applications
+win:
+  icon: icon.png
+  target: nsis
+  artifactName: ShelfHub-Accounts-${version}-Windows-${arch}-Setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: false
+  deleteAppDataOnUninstall: false
+  installerLanguages:
+    - zh_CN
+    - en_US

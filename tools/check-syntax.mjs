@@ -1,4 +1,4 @@
-// 语法检查：对 lib/ 与 test/ 下所有 .js/.mjs 跑一次 node --check。
+// 语法检查覆盖插件、本地服务、扩展、命令行、MCP 和测试。
 // 不执行代码，只做 parse，能在几秒内发现漏括号、模板串没闭合这类问题。
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,7 +18,8 @@ function walk(dir) {
   return out;
 }
 
-const files = [...walk(path.join(ROOT, 'lib')), ...walk(path.join(ROOT, 'test')), ...walk(path.join(ROOT, 'tools'))];
+const files = ['lib', 'test', 'tools', 'bin', 'extension', 'integrations/mcp']
+  .flatMap(dir => fs.existsSync(path.join(ROOT, dir)) ? walk(path.join(ROOT, dir)) : []);
 const bad = [];
 for (const f of files) {
   const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });

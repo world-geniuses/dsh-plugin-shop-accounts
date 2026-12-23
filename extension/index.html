@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>店铺账号 · ShelfHub Accounts</title>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="inner bar">
+  <div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" rx="9" fill="#a5f6c8"/><path d="m7 12 9-5 9 5-9 5zM7 17l9 5 9-5M7 22l9 5 9-5" fill="none" stroke="#0b3b31" stroke-width="2.4" stroke-linejoin="round"/></svg>ShelfHub <span>Accounts</span></div>
+  <nav hidden><button data-view="accounts" class="selected">店铺账号</button><button data-view="history">操作记录</button></nav>
+  <button id="connection" disabled><i></i><span>等待连接</span></button>
+</div></header>
+<main class="inner">
+  <section id="pair" hidden>
+    <div class="intro"><div class="eyebrow">EGO LITE</div><h1>连接本地服务</h1>
+    <p>先在安装目录的 bin 文件夹打开 start.command（Mac）或 start.cmd（Windows），将终端显示的配对码粘贴到这里。配对码只能使用一次，5 分钟内有效。</p></div>
+    <form id="pairForm">
+      <label>配对码<input id="code" required autocomplete="off" spellcheck="false" placeholder="端口.配对码"></label>
+      <button class="primary">连接本机</button>
+    </form>
+    <details><summary>如何获取新的配对码？</summary><p>在安装目录打开终端，运行以下命令。</p><code>node bin/shelfhub-accounts.mjs pair</code></details>
+  </section>
+  <section id="dashboard" hidden>
+    <div class="title"><div><h1>店铺账号</h1><p id="stats"></p></div>
+    <div class="actions"><button data-action="refresh" class="outline" data-icon="refresh">刷新</button><button data-action="add" class="primary" data-icon="plus">绑定店铺</button></div></div>
+    <div class="filter"><div id="filters"></div>
+      <label class="search"><span data-icon="search"></span><input type="search" id="query" placeholder="查找店铺或配置" aria-label="查找店铺或配置"></label>
+    </div>
+    <div class="table"><div class="row head"><span>店铺与平台</span><span>专用配置</span><span>身份核对</span><span>环境与任务</span><span>操作</span></div>
+      <div id="rows"></div>
+    </div>
+    <div class="foot"><span id="stamp"></span><span>身份状态以最近一次后台核对为准</span></div>
+  </section>
+  <section id="history" hidden>
+    <div class="title"><div><h1>操作记录</h1><p>最近 80 次本机操作</p></div><button data-action="refresh" class="outline" data-icon="refresh">刷新</button></div>
+    <div class="table" id="events"></div>
+  </section>
+</main>
+<dialog id="panel"><div class="modal"><div class="modalTop"><h2></h2><button data-action="close" data-icon="close" aria-label="关闭"></button></div><div id="content"></div></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

@@ -27,7 +27,13 @@
     "README.md",
     "CHANGELOG.md",
     "test",
-    "tools"
+    "tools",
+    "bin",
+    "extension",
+    "integrations/mcp/package.json",
+    "integrations/mcp/package-lock.json",
+    "integrations/mcp/stdio.mjs",
+    "ACCOUNTS.md"
   ],
   "engines": {
     "node": ">=22.19.0"
@@ -125,7 +131,9 @@
     "features89": "node test/features-v02126.mjs",
     "features90": "node test/features-v02127.mjs",
     "features91": "node test/features-v02128.mjs",
-    "features92": "node test/features-v02129.mjs"
+    "features92": "node test/features-v02129.mjs",
+    "accounts": "node bin/shelfhub-accounts.mjs",
+    "test:accounts": "node --test test/standalone.test.mjs"
   },
   "dsh": {
     "manifestVersion": 1,
@@ -154,5 +162,8 @@
   "homepage": "https://github.com/monagisa/dsh-plugin-shop-accounts#readme",
   "bugs": {
     "url": "https://github.com/monagisa/dsh-plugin-shop-accounts/issues"
+  },
+  "bin": {
+    "shelfhub-accounts": "./bin/shelfhub-accounts.mjs"
   }
 }
