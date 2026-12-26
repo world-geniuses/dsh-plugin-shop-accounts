@@ -12,7 +12,29 @@
 [![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D6?style=flat-square)]()
 [![support](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-monagisa-ff5f5f?style=flat-square)](https://afdian.com/a/monagisa)
 
-[功能特性](#功能特性) · [支持平台](#支持的平台) · [安装](#安装) · [快速开始](#快速开始) · [数据存放](#数据存放位置) · [安全机制](#安全机制) · [支持与交流](#支持与交流) · [更新日志](CHANGELOG.md)
+[功能特性](#功能特性) · [支持平台](#支持的平台) · [安装](#安装) · [快速开始](#快速开始) · [数据存放](#数据存放位置) · [安全机制](#安全机制) · [特别鸣谢](#特别鸣谢) · [支持与交流](#支持与交流) · [更新日志](CHANGELOG.md)
+
+<br />
+
+<table>
+  <tr>
+    <td align="center" width="760">
+      <sub>特别鸣谢 · 项目算力与开发赞助</sub>
+      <br /><br />
+      <a href="https://api.lanjiaotrade.com/pricing">
+        <img src="https://api.lanjiaotrade.com/logo.png" alt="NovaFlow" width="36" height="36" />
+      </a>
+      <br />
+      <strong><a href="https://api.lanjiaotrade.com/pricing">NovaFlow 统一大模型开放平台</a></strong>
+      <br />
+      <sub>单一 API Key 无缝调用 DeepSeek · GLM · Qwen · Kimi · MiniMax 全系列前沿推理与多模态模型，原生兼容 OpenAI / Anthropic 双协议</sub>
+      <br /><br />
+      <a href="https://api.lanjiaotrade.com/pricing"><img src="https://img.shields.io/badge/DeepSeek%20%E9%99%90%E6%97%B6%204%20%E6%8A%98-%E6%A8%A1%E5%9E%8B%E5%B9%BF%E5%9C%BA-e11d48?style=flat-square" alt="DeepSeek 限时 4 折 · 模型广场" /></a>
+      <a href="https://api.lanjiaotrade.com/docs"><img src="https://img.shields.io/badge/NovaFlow-API%20%E5%BC%80%E5%8F%91%E6%96%87%E6%A1%A3-3ea4ec?style=flat-square" alt="NovaFlow API 开发文档" /></a>
+      <a href="https://api.lanjiaotrade.com/about"><img src="https://img.shields.io/badge/%E5%85%B3%E4%BA%8E-NovaFlow-0f172a?style=flat-square" alt="关于 NovaFlow" /></a>
+    </td>
+  </tr>
+</table>
 
 </div>
 
@@ -491,6 +513,38 @@ tools/              发布与校验脚本（重建自检清单 / 语法检查 / 
 ## 更新日志
 
 当前版本 **0.21.32**。逐版变更、修复原因与验证记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+---
+
+## 特别鸣谢
+
+感谢 **[NovaFlow](https://api.lanjiaotrade.com/pricing)** 为本项目的持续迭代、多模型生态适配测试与日常算力开销提供赞助支持。
+
+<table>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://api.lanjiaotrade.com/pricing">
+        <img src="https://api.lanjiaotrade.com/logo.png" alt="NovaFlow Logo" width="56" height="56" />
+      </a>
+      <br />
+      <strong><a href="https://api.lanjiaotrade.com/pricing">NovaFlow</a></strong>
+    </td>
+    <td>
+      <strong>NovaFlow 统一大模型开放平台</strong>（<a href="https://api.lanjiaotrade.com/pricing">api.lanjiaotrade.com</a>）面向开发者、AI 编程工具与企业自动化流程提供稳定、透明的一站式大模型接入服务。只需替换 <code>Base URL</code> 与 <code>API Key</code>，无需改动现有业务代码，即可在一个账户内按需调用多家旗舰模型。
+    </td>
+  </tr>
+</table>
+
+| 维度 | 说明 |
+| --- | --- |
+| **在线旗舰模型** | `deepseek-v4.1-flash-1214`（**限时 4 折**）、`glm-5.3-flash`、`glm-5.4`、`kimi-k3.1-pro`、`minimax-m4`、`qwen4-max` |
+| **双协议原生兼容** | 完整支持 OpenAI（`/v1/chat/completions`）与 Anthropic（`/v1/messages`）接口规范，开箱适配 DSH Desktop、Cursor、Cline、Claude Code、Cherry Studio 及官方 SDK |
+| **前沿能力覆盖** | 支持 1M 超长上下文、深度思考（Thinking Mode）、多模态图像理解、并行 Function Calling、结构化 JSON 输出与前缀上下文缓存极低价计费 |
+| **透明按量计费** | 无强制月费绑定，按实际 Token 精确扣费；标准充值 ¥120 = 2,000 积分，¥240 = 5,000 积分（限时 8 折），支持支付宝 / 微信在线即时到账与兑换码充值，调用明细全程可查 |
+
+[![模型广场与实时定价](https://img.shields.io/badge/%E6%A8%A1%E5%9E%8B%E5%B9%BF%E5%9C%BA-%E5%AE%9E%E6%97%B6%E5%AE%9A%E4%BB%B7%E4%B8%8E%E9%99%90%E6%97%B6%204%20%E6%8A%98-e11d48?style=flat-square)](https://api.lanjiaotrade.com/pricing)
+[![API 接入文档](https://img.shields.io/badge/API%20%E6%96%87%E6%A1%A3-%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B%E4%B8%8E%E8%AF%B7%E6%B1%82%E7%A4%BA%E4%BE%8B-3ea4ec?style=flat-square)](https://api.lanjiaotrade.com/docs)
+[![关于 NovaFlow](https://img.shields.io/badge/%E5%85%B3%E4%BA%8E%20NovaFlow-%E5%B9%B3%E5%8F%B0%E4%BB%8B%E7%BB%8D%E4%B8%8E%E6%94%AF%E6%8C%81-0f172a?style=flat-square)](https://api.lanjiaotrade.com/about)
 
 ---
 
